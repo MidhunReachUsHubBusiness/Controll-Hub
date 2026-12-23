@@ -77,6 +77,7 @@ describe("Phase 2 Business Logic & Validations", () => {
         name: "Core API Rebuild",
         projectType: "internal",
         status: "active",
+        priority: "high",
         progress: 50,
       }).success
     ).toBe(true);

@@ -149,11 +149,16 @@ export interface Project {
   customer_id: string | null;
   owner_membership_id: string | null;
   manager_membership_id: string | null;
+  manager_employee_id: string | null;
   status: "planning" | "active" | "on_hold" | "completed" | "cancelled";
+  priority: "low" | "medium" | "high" | "urgent";
   start_date: string | null;
   end_date: string | null;
   budget: number | null;
+  estimated_cost: number | null;
   progress: number;
+  is_archived: boolean;
+  notes: string | null;
   created_at: string;
   updated_at: string;
 }

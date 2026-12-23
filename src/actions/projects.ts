@@ -26,53 +26,211 @@ export async function createProjectAction(
   }
 
   try {
-    const ctx = await requireTenantPermission(PERMISSIONS.PROJECTS_MANAGE);
+    const ctx = await requireTenantPermission([
+      PERMISSIONS.PROJECTS_CREATE,
+      PERMISSIONS.PROJECTS_MANAGE,
+    ]);
     const supabase = await createClient();
+    const tenantId = ctx.activeTenant.id;
+
+    // Validate CRM customer belongs to active tenant
+    const customerId =
+      parsed.data.projectType === "client" ? parsed.data.customerId || null : null;
+    if (customerId) {
+      const { data: cust } = await supabase
+        .from("crm_customers")
+        .select("id")
+        .eq("id", customerId)
+        .eq("tenant_id", tenantId)
+        .maybeSingle();
+      if (!cust) {
+        return { success: false, error: "Selected CRM customer does not belong to this company." };
+      }
+    }
+
+    // Validate manager employee belongs to active tenant
+    const managerEmployeeId = parsed.data.managerEmployeeId || null;
+    let managerMembershipId = parsed.data.managerMembershipId || ctx.membershipId;
+    if (managerEmployeeId) {
+      const { data: emp } = await supabase
+        .from("employees")
+        .select("id, membership_id")
+        .eq("id", managerEmployeeId)
+        .eq("tenant_id", tenantId)
+        .maybeSingle();
+      if (!emp) {
+        return { success: false, error: "Selected project manager does not belong to this company." };
+      }
+      if (emp.membership_id) {
+        managerMembershipId = emp.membership_id;
+      }
+    }
 
     const { data, error } = await supabase
       .from("projects")
       .insert({
-        tenant_id: ctx.activeTenant.id,
+        tenant_id: tenantId,
         project_number: parsed.data.projectNumber,
         name: parsed.data.name,
         description: parsed.data.description || null,
         project_type: parsed.data.projectType,
-        customer_id: parsed.data.projectType === "client" ? parsed.data.customerId || null : null,
+        customer_id: customerId,
         owner_membership_id: ctx.membershipId,
-        manager_membership_id: parsed.data.managerMembershipId || ctx.membershipId,
+        manager_membership_id: managerMembershipId,
+        manager_employee_id: managerEmployeeId,
         status: parsed.data.status,
+        priority: parsed.data.priority,
         start_date: parsed.data.startDate || null,
         end_date: parsed.data.endDate || null,
         budget: parsed.data.budget ?? null,
+        estimated_cost: parsed.data.estimatedCost ?? null,
         progress: parsed.data.progress,
+        notes: parsed.data.notes || null,
       })
       .select("id")
       .single();
 
     if (error || !data) {
+      if (error?.code === "23505") {
+        return { success: false, error: "A project with this reference number already exists." };
+      }
       return { success: false, error: error?.message ?? "Failed to create project." };
     }
 
     await supabase.from("project_members").insert({
-      tenant_id: ctx.activeTenant.id,
+      tenant_id: tenantId,
       project_id: data.id,
       membership_id: ctx.membershipId,
+      employee_id: managerEmployeeId,
       project_role: "lead",
     });
 
+    await supabase.from("project_activities").insert({
+      tenant_id: tenantId,
+      project_id: data.id,
+      activity_type: "status_change",
+      summary: `Project created (${parsed.data.projectNumber})`,
+      actor_membership_id: ctx.membershipId,
+    });
+
     await logAuditEvent({
-      tenantId: ctx.activeTenant.id,
+      tenantId,
       actorUserId: ctx.userId,
       actorEmail: ctx.email,
       scope: "tenant",
       action: "project.created",
       targetType: "project",
       targetId: data.id,
-      metadata: { projectNumber: parsed.data.projectNumber, name: parsed.data.name },
+      metadata: {
+        projectNumber: parsed.data.projectNumber,
+        name: parsed.data.name,
+        customerId,
+      },
     });
 
     revalidatePath("/app/projects");
+    revalidatePath("/app/projects/reports");
     return { success: true, data: { id: data.id } };
+  } catch (err) {
+    return { success: false, error: getErrorMessage(err) };
+  }
+}
+
+export async function updateProjectFullAction(
+  projectId: string,
+  input: ProjectInput
+): Promise<ActionResult> {
+  const parsed = projectSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid project data." };
+  }
+
+  try {
+    const ctx = await requireTenantPermission([
+      PERMISSIONS.PROJECTS_UPDATE,
+      PERMISSIONS.PROJECTS_MANAGE,
+    ]);
+    const supabase = await createClient();
+    const tenantId = ctx.activeTenant.id;
+
+    const customerId =
+      parsed.data.projectType === "client" ? parsed.data.customerId || null : null;
+    if (customerId) {
+      const { data: cust } = await supabase
+        .from("crm_customers")
+        .select("id")
+        .eq("id", customerId)
+        .eq("tenant_id", tenantId)
+        .maybeSingle();
+      if (!cust) {
+        return { success: false, error: "Selected CRM customer does not belong to this company." };
+      }
+    }
+
+    const managerEmployeeId = parsed.data.managerEmployeeId || null;
+    if (managerEmployeeId) {
+      const { data: emp } = await supabase
+        .from("employees")
+        .select("id")
+        .eq("id", managerEmployeeId)
+        .eq("tenant_id", tenantId)
+        .maybeSingle();
+      if (!emp) {
+        return { success: false, error: "Selected manager does not belong to this company." };
+      }
+    }
+
+    const { error } = await supabase
+      .from("projects")
+      .update({
+        project_number: parsed.data.projectNumber,
+        name: parsed.data.name,
+        description: parsed.data.description || null,
+        project_type: parsed.data.projectType,
+        customer_id: customerId,
+        manager_employee_id: managerEmployeeId,
+        status: parsed.data.status,
+        priority: parsed.data.priority,
+        start_date: parsed.data.startDate || null,
+        end_date: parsed.data.endDate || null,
+        budget: parsed.data.budget ?? null,
+        estimated_cost: parsed.data.estimatedCost ?? null,
+        progress: parsed.data.progress,
+        notes: parsed.data.notes || null,
+      })
+      .eq("id", projectId)
+      .eq("tenant_id", tenantId);
+
+    if (error) {
+      if (error.code === "23505") {
+        return { success: false, error: "Project reference number already exists." };
+      }
+      return { success: false, error: error.message };
+    }
+
+    await supabase.from("project_activities").insert({
+      tenant_id: tenantId,
+      project_id: projectId,
+      activity_type: "status_change",
+      summary: `Project updated (status: ${parsed.data.status}, progress: ${parsed.data.progress}%)`,
+      actor_membership_id: ctx.membershipId,
+    });
+
+    await logAuditEvent({
+      tenantId,
+      actorUserId: ctx.userId,
+      actorEmail: ctx.email,
+      scope: "tenant",
+      action: "project.updated",
+      targetType: "project",
+      targetId: projectId,
+      metadata: { status: parsed.data.status, progress: parsed.data.progress },
+    });
+
+    revalidatePath("/app/projects");
+    revalidatePath(`/app/projects/${projectId}`);
+    revalidatePath("/app/projects/reports");
+    return { success: true };
   } catch (err) {
     return { success: false, error: getErrorMessage(err) };
   }
@@ -83,7 +241,10 @@ export async function updateProjectAction(
   input: Partial<Pick<ProjectInput, "status" | "progress">>
 ): Promise<ActionResult> {
   try {
-    const ctx = await requireTenantPermission(PERMISSIONS.PROJECTS_MANAGE);
+    const ctx = await requireTenantPermission([
+      PERMISSIONS.PROJECTS_UPDATE,
+      PERMISSIONS.PROJECTS_MANAGE,
+    ]);
     const supabase = await createClient();
 
     const { error } = await supabase
@@ -96,8 +257,56 @@ export async function updateProjectAction(
       .eq("tenant_id", ctx.activeTenant.id);
 
     if (error) return { success: false, error: error.message };
+
+    await supabase.from("project_activities").insert({
+      tenant_id: ctx.activeTenant.id,
+      project_id: projectId,
+      activity_type: "status_change",
+      summary: `Project progress updated to ${input.progress ?? "—"}%`,
+      actor_membership_id: ctx.membershipId,
+    });
+
     revalidatePath("/app/projects");
     revalidatePath(`/app/projects/${projectId}`);
+    revalidatePath("/app/projects/reports");
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: getErrorMessage(err) };
+  }
+}
+
+export async function archiveProjectAction(
+  projectId: string,
+  isArchived: boolean
+): Promise<ActionResult> {
+  try {
+    const ctx = await requireTenantPermission([
+      PERMISSIONS.PROJECTS_ARCHIVE,
+      PERMISSIONS.PROJECTS_MANAGE,
+    ]);
+    const supabase = await createClient();
+
+    const { error } = await supabase
+      .from("projects")
+      .update({ is_archived: isArchived })
+      .eq("id", projectId)
+      .eq("tenant_id", ctx.activeTenant.id);
+
+    if (error) return { success: false, error: error.message };
+
+    await logAuditEvent({
+      tenantId: ctx.activeTenant.id,
+      actorUserId: ctx.userId,
+      actorEmail: ctx.email,
+      scope: "tenant",
+      action: isArchived ? "project.archived" : "project.restored",
+      targetType: "project",
+      targetId: projectId,
+    });
+
+    revalidatePath("/app/projects");
+    revalidatePath(`/app/projects/${projectId}`);
+    revalidatePath("/app/projects/reports");
     return { success: true };
   } catch (err) {
     return { success: false, error: getErrorMessage(err) };
@@ -107,23 +316,105 @@ export async function updateProjectAction(
 export async function addProjectMemberAction(
   projectId: string,
   membershipId: string,
-  projectRole: "lead" | "member" | "viewer" = "member"
+  projectRole: "lead" | "member" | "viewer" = "member",
+  employeeId?: string | null
 ): Promise<ActionResult> {
   try {
-    const ctx = await requireTenantPermission(PERMISSIONS.PROJECTS_MANAGE);
+    const ctx = await requireTenantPermission([
+      PERMISSIONS.PROJECTS_MANAGE_MEMBERS,
+      PERMISSIONS.PROJECTS_MANAGE,
+    ]);
     const supabase = await createClient();
+    const tenantId = ctx.activeTenant.id;
+
+    let resolvedMembershipId = membershipId;
+    if (employeeId) {
+      const { data: emp } = await supabase
+        .from("employees")
+        .select("id, membership_id, first_name, last_name")
+        .eq("id", employeeId)
+        .eq("tenant_id", tenantId)
+        .maybeSingle();
+      if (!emp) {
+        return { success: false, error: "Employee not found in this company." };
+      }
+      if (!emp.membership_id && !resolvedMembershipId) {
+        return {
+          success: false,
+          error: "Employee must be linked to a workspace membership before adding to a project.",
+        };
+      }
+      resolvedMembershipId = emp.membership_id || resolvedMembershipId;
+    }
 
     const { error } = await supabase.from("project_members").upsert(
       {
-        tenant_id: ctx.activeTenant.id,
+        tenant_id: tenantId,
         project_id: projectId,
-        membership_id: membershipId,
+        membership_id: resolvedMembershipId,
+        employee_id: employeeId || null,
         project_role: projectRole,
       },
       { onConflict: "project_id,membership_id" }
     );
 
     if (error) return { success: false, error: error.message };
+
+    await supabase.from("project_activities").insert({
+      tenant_id: tenantId,
+      project_id: projectId,
+      activity_type: "member_added",
+      summary: `Team member added (${projectRole})`,
+      actor_membership_id: ctx.membershipId,
+    });
+
+    await logAuditEvent({
+      tenantId,
+      actorUserId: ctx.userId,
+      actorEmail: ctx.email,
+      scope: "tenant",
+      action: "project.member_added",
+      targetType: "project",
+      targetId: projectId,
+      metadata: { membershipId: resolvedMembershipId, projectRole },
+    });
+
+    revalidatePath(`/app/projects/${projectId}`);
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: getErrorMessage(err) };
+  }
+}
+
+export async function removeProjectMemberAction(
+  projectId: string,
+  memberRecordId: string
+): Promise<ActionResult> {
+  try {
+    const ctx = await requireTenantPermission([
+      PERMISSIONS.PROJECTS_MANAGE_MEMBERS,
+      PERMISSIONS.PROJECTS_MANAGE,
+    ]);
+    const supabase = await createClient();
+    const tenantId = ctx.activeTenant.id;
+
+    const { error } = await supabase
+      .from("project_members")
+      .delete()
+      .eq("id", memberRecordId)
+      .eq("project_id", projectId)
+      .eq("tenant_id", tenantId);
+
+    if (error) return { success: false, error: error.message };
+
+    await supabase.from("project_activities").insert({
+      tenant_id: tenantId,
+      project_id: projectId,
+      activity_type: "member_removed",
+      summary: "Team member removed from project",
+      actor_membership_id: ctx.membershipId,
+    });
+
     revalidatePath(`/app/projects/${projectId}`);
     return { success: true };
   } catch (err) {
@@ -138,19 +429,47 @@ export async function createMilestoneAction(input: MilestoneInput): Promise<Acti
   }
 
   try {
-    const ctx = await requireTenantPermission(PERMISSIONS.PROJECTS_MANAGE);
+    const ctx = await requireTenantPermission([
+      PERMISSIONS.PROJECTS_MANAGE_MILESTONES,
+      PERMISSIONS.PROJECTS_MANAGE,
+    ]);
     const supabase = await createClient();
+    const tenantId = ctx.activeTenant.id;
+
+    if (parsed.data.ownerEmployeeId) {
+      const { data: emp } = await supabase
+        .from("employees")
+        .select("id")
+        .eq("id", parsed.data.ownerEmployeeId)
+        .eq("tenant_id", tenantId)
+        .maybeSingle();
+      if (!emp) {
+        return { success: false, error: "Milestone owner does not belong to this company." };
+      }
+    }
 
     const { error } = await supabase.from("project_milestones").insert({
-      tenant_id: ctx.activeTenant.id,
+      tenant_id: tenantId,
       project_id: parsed.data.projectId,
       title: parsed.data.title,
       description: parsed.data.description || null,
       due_date: parsed.data.dueDate || null,
+      owner_employee_id: parsed.data.ownerEmployeeId || null,
+      status: parsed.data.status ?? "pending",
     });
 
     if (error) return { success: false, error: error.message };
+
+    await supabase.from("project_activities").insert({
+      tenant_id: tenantId,
+      project_id: parsed.data.projectId,
+      activity_type: "milestone_update",
+      summary: `Milestone created: ${parsed.data.title}`,
+      actor_membership_id: ctx.membershipId,
+    });
+
     revalidatePath(`/app/projects/${parsed.data.projectId}`);
+    revalidatePath(`/app/projects/${parsed.data.projectId}/milestones`);
     return { success: true };
   } catch (err) {
     return { success: false, error: getErrorMessage(err) };
@@ -163,7 +482,10 @@ export async function updateMilestoneStatusAction(
   status: "pending" | "in_progress" | "completed"
 ): Promise<ActionResult> {
   try {
-    const ctx = await requireTenantPermission(PERMISSIONS.PROJECTS_MANAGE);
+    const ctx = await requireTenantPermission([
+      PERMISSIONS.PROJECTS_MANAGE_MILESTONES,
+      PERMISSIONS.PROJECTS_MANAGE,
+    ]);
     const supabase = await createClient();
 
     const { error } = await supabase
@@ -176,6 +498,48 @@ export async function updateMilestoneStatusAction(
       .eq("tenant_id", ctx.activeTenant.id);
 
     if (error) return { success: false, error: error.message };
+
+    await supabase.from("project_activities").insert({
+      tenant_id: ctx.activeTenant.id,
+      project_id: projectId,
+      activity_type: "milestone_update",
+      summary: `Milestone marked ${status.replace("_", " ")}`,
+      actor_membership_id: ctx.membershipId,
+    });
+
+    revalidatePath(`/app/projects/${projectId}`);
+    revalidatePath(`/app/projects/${projectId}/milestones`);
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: getErrorMessage(err) };
+  }
+}
+
+export async function logProjectNoteAction(
+  projectId: string,
+  summary: string,
+  details?: string
+): Promise<ActionResult> {
+  if (!summary.trim()) {
+    return { success: false, error: "Note summary is required." };
+  }
+  try {
+    const ctx = await requireTenantPermission([
+      PERMISSIONS.PROJECTS_UPDATE,
+      PERMISSIONS.PROJECTS_MANAGE,
+    ]);
+    const supabase = await createClient();
+
+    const { error } = await supabase.from("project_activities").insert({
+      tenant_id: ctx.activeTenant.id,
+      project_id: projectId,
+      activity_type: "note",
+      summary: summary.trim(),
+      details: details?.trim() || null,
+      actor_membership_id: ctx.membershipId,
+    });
+
+    if (error) return { success: false, error: error.message };
     revalidatePath(`/app/projects/${projectId}`);
     return { success: true };
   } catch (err) {
@@ -183,6 +547,7 @@ export async function updateMilestoneStatusAction(
   }
 }
 
+// Preserve Phase 2 Task actions
 export async function createTaskAction(input: TaskInput): Promise<ActionResult<{ id: string }>> {
   const parsed = taskSchema.safeParse(input);
   if (!parsed.success) {
@@ -215,7 +580,10 @@ export async function createTaskAction(input: TaskInput): Promise<ActionResult<{
       return { success: false, error: error?.message ?? "Failed to create task." };
     }
 
-    if (parsed.data.assigneeMembershipIds.length > 0 && hasPermission(ctx.permissions, PERMISSIONS.TASKS_MANAGE)) {
+    if (
+      parsed.data.assigneeMembershipIds.length > 0 &&
+      hasPermission(ctx.permissions, PERMISSIONS.TASKS_MANAGE)
+    ) {
       await supabase.from("task_assignees").insert(
         parsed.data.assigneeMembershipIds.map((membershipId) => ({
           tenant_id: ctx.activeTenant.id,

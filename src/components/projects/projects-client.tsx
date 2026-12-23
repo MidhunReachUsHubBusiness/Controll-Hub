@@ -4,25 +4,25 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Briefcase, Loader2, Plus } from "lucide-react";
-import { createProjectAction } from "@/actions/projects";
+import { Archive, BarChart3, Briefcase, Edit3, Plus } from "lucide-react";
+import { archiveProjectAction } from "@/actions/projects";
 import type { Project } from "@/types/phase2";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 
 export interface ProjectListItem extends Project {
@@ -31,64 +31,44 @@ export interface ProjectListItem extends Project {
 
 export function ProjectsClient({
   projects,
-  customers,
-  members,
-  canManage,
+  summary,
+  canCreate,
+  canUpdate,
+  canArchive,
+  canViewReports,
 }: {
   projects: ProjectListItem[];
-  customers: { id: string; name: string }[];
-  members: { id: string; label: string }[];
-  canManage: boolean;
+  summary: { total: number; active: number; completed: number; onHold: number; overdue: number };
+  canCreate: boolean;
+  canUpdate: boolean;
+  canArchive: boolean;
+  canViewReports: boolean;
 }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({
-    projectNumber: `PRJ-${(projects.length + 1).toString().padStart(3, "0")}`,
-    name: "",
-    description: "",
-    projectType: "internal" as "internal" | "client",
-    customerId: "",
-    managerMembershipId: "",
-    status: "active" as Project["status"],
-    startDate: new Date().toISOString().slice(0, 10),
-    endDate: "",
-    budget: "",
-  });
+  const [priorityFilter, setPriorityFilter] = useState("all");
+  const [showArchived, setShowArchived] = useState(false);
+  const [archiveTarget, setArchiveTarget] = useState<ProjectListItem | null>(null);
 
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    const res = await createProjectAction({
-      projectNumber: form.projectNumber,
-      name: form.name,
-      description: form.description,
-      projectType: form.projectType,
-      customerId: form.customerId,
-      managerMembershipId: form.managerMembershipId,
-      status: form.status,
-      startDate: form.startDate,
-      endDate: form.endDate,
-      budget: form.budget ? Number(form.budget) : null,
-      progress: 0,
-    });
-    setSaving(false);
-
+  async function confirmArchive() {
+    if (!archiveTarget) return;
+    const res = await archiveProjectAction(archiveTarget.id, !archiveTarget.is_archived);
+    setArchiveTarget(null);
     if (!res.success) {
-      toast.error(res.error ?? "Failed to create project");
+      toast.error(res.error ?? "Failed to update archive state");
       return;
     }
-    toast.success("Project created");
-    setOpen(false);
+    toast.success(archiveTarget.is_archived ? "Project restored" : "Project archived");
     router.refresh();
   }
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return projects.filter((p) => {
+      if (Boolean(p.is_archived) !== showArchived) return false;
       if (statusFilter !== "all" && p.status !== statusFilter) return false;
+      if (priorityFilter !== "all" && p.priority !== priorityFilter) return false;
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
@@ -96,7 +76,7 @@ export function ProjectsClient({
         (p.customerName ?? "").toLowerCase().includes(q)
       );
     });
-  }, [projects, search, statusFilter]);
+  }, [projects, search, statusFilter, priorityFilter, showArchived]);
 
   return (
     <div className="space-y-6">
@@ -104,115 +84,78 @@ export function ProjectsClient({
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">Projects</h1>
           <p className="text-sm text-muted-foreground">
-            Manage internal initiatives and client engagements with budgets and milestones.
+            Internal initiatives and client engagements integrated with CRM &amp; Employees.
           </p>
         </div>
-        {canManage ? (
-          <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-              <Button>
+        <div className="flex flex-wrap gap-2">
+          {canViewReports ? (
+            <Button variant="outline" asChild>
+              <Link href="/app/projects/reports">
+                <BarChart3 className="h-4 w-4" />
+                Reports
+              </Link>
+            </Button>
+          ) : null}
+          {canCreate ? (
+            <Button asChild>
+              <Link href="/app/projects/new">
                 <Plus className="h-4 w-4" />
                 New Project
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-xl">
-              <DialogHeader>
-                <DialogTitle>Create project</DialogTitle>
-              </DialogHeader>
-              <form onSubmit={handleCreate} className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <Label>Project number *</Label>
-                  <Input required value={form.projectNumber} onChange={(e) => setForm({ ...form, projectNumber: e.target.value })} />
-                </div>
-                <div className="space-y-1">
-                  <Label>Project type</Label>
-                  <Select value={form.projectType} onChange={(e) => setForm({ ...form, projectType: e.target.value as "internal" | "client" })}>
-                    <option value="internal">Internal</option>
-                    <option value="client">Client</option>
-                  </Select>
-                </div>
-                <div className="space-y-1 sm:col-span-2">
-                  <Label>Project name *</Label>
-                  <Input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-                </div>
-                {form.projectType === "client" ? (
-                  <div className="space-y-1 sm:col-span-2">
-                    <Label>Client / Customer</Label>
-                    <Select value={form.customerId} onChange={(e) => setForm({ ...form, customerId: e.target.value })}>
-                      <option value="">Select customer...</option>
-                      {customers.map((c) => (
-                        <option key={c.id} value={c.id}>{c.name}</option>
-                      ))}
-                    </Select>
-                  </div>
-                ) : null}
-                <div className="space-y-1">
-                  <Label>Project manager</Label>
-                  <Select value={form.managerMembershipId} onChange={(e) => setForm({ ...form, managerMembershipId: e.target.value })}>
-                    <option value="">Self (creator)</option>
-                    {members.map((m) => (
-                      <option key={m.id} value={m.id}>{m.label}</option>
-                    ))}
-                  </Select>
-                </div>
-                <div className="space-y-1">
-                  <Label>Budget (USD)</Label>
-                  <Input type="number" min={0} value={form.budget} onChange={(e) => setForm({ ...form, budget: e.target.value })} />
-                </div>
-                <div className="space-y-1">
-                  <Label>Start date</Label>
-                  <Input type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
-                </div>
-                <div className="space-y-1">
-                  <Label>End date</Label>
-                  <Input type="date" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
-                </div>
-                <div className="space-y-1 sm:col-span-2">
-                  <Label>Description</Label>
-                  <Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-                </div>
-                <DialogFooter className="sm:col-span-2 pt-2">
-                  <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-                  <Button type="submit" disabled={saving}>
-                    {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                    Create Project
-                  </Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
-          </Dialog>
-        ) : null}
+              </Link>
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="grid gap-4 grid-cols-2 sm:grid-cols-5">
+        <Card><CardContent className="pt-4"><div className="text-xs text-muted-foreground">Total</div><div className="text-xl font-bold">{summary.total}</div></CardContent></Card>
+        <Card><CardContent className="pt-4"><div className="text-xs text-muted-foreground">Active</div><div className="text-xl font-bold text-emerald-600">{summary.active}</div></CardContent></Card>
+        <Card><CardContent className="pt-4"><div className="text-xs text-muted-foreground">Completed</div><div className="text-xl font-bold">{summary.completed}</div></CardContent></Card>
+        <Card><CardContent className="pt-4"><div className="text-xs text-muted-foreground">On Hold</div><div className="text-xl font-bold">{summary.onHold}</div></CardContent></Card>
+        <Card><CardContent className="pt-4"><div className="text-xs text-muted-foreground">Overdue</div><div className="text-xl font-bold text-destructive">{summary.overdue}</div></CardContent></Card>
       </div>
 
       <Card>
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <CardTitle>Projects ({filtered.length})</CardTitle>
-          <div className="flex gap-2">
-            <Input placeholder="Search project..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-52" />
+        <CardHeader className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <CardTitle>{showArchived ? "Archived Projects" : "Projects"} ({filtered.length})</CardTitle>
+          <div className="flex flex-wrap gap-2">
+            <Input placeholder="Search project or client..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-52" />
             <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-36">
               <option value="all">All Status</option>
               <option value="planning">Planning</option>
               <option value="active">Active</option>
               <option value="on_hold">On Hold</option>
               <option value="completed">Completed</option>
+              <option value="cancelled">Cancelled</option>
             </Select>
+            <Select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="w-36">
+              <option value="all">All Priority</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+              <option value="urgent">Urgent</option>
+            </Select>
+            <Button variant="outline" size="sm" onClick={() => setShowArchived((s) => !s)}>
+              {showArchived ? "View Active" : "View Archived"}
+            </Button>
           </div>
         </CardHeader>
         <CardContent>
           {filtered.length === 0 ? (
-            <EmptyState icon={Briefcase} title="No projects found" description="Create a project to organize milestones, tasks, and time tracking." />
+            <EmptyState icon={Briefcase} title="No projects found" description="Create a project or adjust your filters." />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-border text-xs font-medium text-muted-foreground">
-                    <th className="pb-3 pr-4">Code</th>
+                    <th className="pb-3 pr-4">Ref</th>
                     <th className="pb-3 pr-4">Project</th>
                     <th className="pb-3 pr-4">Type / Client</th>
+                    <th className="pb-3 pr-4">Priority</th>
                     <th className="pb-3 pr-4">Progress</th>
                     <th className="pb-3 pr-4">Budget</th>
                     <th className="pb-3 pr-4">Status</th>
-                    <th className="pb-3 text-right">Details</th>
+                    <th className="pb-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -220,7 +163,9 @@ export function ProjectsClient({
                     <tr key={p.id} className="hover:bg-muted/40">
                       <td className="py-3 pr-4 font-mono text-xs text-muted-foreground">{p.project_number}</td>
                       <td className="py-3 pr-4">
-                        <div className="font-medium">{p.name}</div>
+                        <Link href={`/app/projects/${p.id}`} className="font-medium hover:text-primary hover:underline">
+                          {p.name}
+                        </Link>
                         <div className="text-xs text-muted-foreground">
                           {p.start_date ? formatDate(p.start_date) : "—"} → {p.end_date ? formatDate(p.end_date) : "—"}
                         </div>
@@ -229,8 +174,13 @@ export function ProjectsClient({
                         {p.project_type === "client" ? p.customerName || "Client" : "Internal"}
                       </td>
                       <td className="py-3 pr-4">
+                        <Badge variant={p.priority === "urgent" || p.priority === "high" ? "destructive" : "outline"} className="text-[11px]">
+                          {p.priority}
+                        </Badge>
+                      </td>
+                      <td className="py-3 pr-4">
                         <div className="flex items-center gap-2">
-                          <div className="h-2 w-20 rounded-full bg-muted overflow-hidden">
+                          <div className="h-2 w-16 rounded-full bg-muted overflow-hidden">
                             <div className="h-full bg-primary" style={{ width: `${p.progress}%` }} />
                           </div>
                           <span className="text-xs">{p.progress}%</span>
@@ -243,9 +193,23 @@ export function ProjectsClient({
                         </Badge>
                       </td>
                       <td className="py-3 text-right">
-                        <Button variant="outline" size="sm" asChild>
-                          <Link href={`/app/projects/${p.id}`}>Open</Link>
-                        </Button>
+                        <div className="inline-flex items-center gap-1">
+                          <Button variant="outline" size="sm" asChild>
+                            <Link href={`/app/projects/${p.id}`}>Open</Link>
+                          </Button>
+                          {canUpdate ? (
+                            <Button variant="ghost" size="sm" asChild>
+                              <Link href={`/app/projects/${p.id}/edit`}>
+                                <Edit3 className="h-3.5 w-3.5" />
+                              </Link>
+                            </Button>
+                          ) : null}
+                          {canArchive ? (
+                            <Button variant="ghost" size="sm" onClick={() => setArchiveTarget(p)}>
+                              <Archive className="h-3.5 w-3.5" />
+                            </Button>
+                          ) : null}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -255,6 +219,25 @@ export function ProjectsClient({
           )}
         </CardContent>
       </Card>
+
+      <AlertDialog open={Boolean(archiveTarget)} onOpenChange={(o) => !o && setArchiveTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {archiveTarget?.is_archived ? "Restore project?" : "Archive project?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {archiveTarget?.is_archived
+                ? `Restore "${archiveTarget.name}" back to active project lists.`
+                : `Archive "${archiveTarget?.name}"? Historical milestones and activity logs remain preserved.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmArchive}>Confirm</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

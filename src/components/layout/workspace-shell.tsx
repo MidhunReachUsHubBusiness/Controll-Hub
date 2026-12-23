@@ -192,7 +192,20 @@ const TENANT_NAV_GROUPS: NavGroup[] = [
         label: "Projects",
         href: "/app/projects",
         icon: Briefcase,
-        requiredPermission: [PERMISSIONS.PROJECTS_READ, PERMISSIONS.PROJECTS_MANAGE],
+        requiredPermission: [
+          PERMISSIONS.PROJECTS_VIEW,
+          PERMISSIONS.PROJECTS_READ,
+          PERMISSIONS.PROJECTS_MANAGE,
+        ],
+      },
+      {
+        label: "Project Reports",
+        href: "/app/projects/reports",
+        icon: BarChart3,
+        requiredPermission: [
+          PERMISSIONS.PROJECTS_VIEW_REPORTS,
+          PERMISSIONS.PROJECTS_MANAGE,
+        ],
       },
       {
         label: "Tasks",
