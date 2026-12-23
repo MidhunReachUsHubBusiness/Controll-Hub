@@ -1,0 +1,415 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  Activity,
+  Bell,
+  Building2,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  FolderKanban,
+  Layers,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Settings,
+  Shield,
+  ShieldAlert,
+  Users,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { signOutAction, switchActiveTenantAction } from "@/actions/tenant";
+import type { TenantMembershipSummary } from "@/lib/auth/context";
+import { PERMISSIONS } from "@/lib/auth/constants";
+import { hasPermission } from "@/lib/auth/rbac";
+import { cn, getInitials } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+
+interface NavItem {
+  label: string;
+  href: string;
+  icon: React.ComponentType<{ className?: string }>;
+  requiredPermission?: string | string[];
+}
+
+interface WorkspaceShellProps {
+  mode: "tenant" | "platform";
+  userEmail: string;
+  userName: string | null;
+  isPlatformAdmin: boolean;
+  activeTenant?: { id: string; name: string; slug: string };
+  availableTenants?: TenantMembershipSummary[];
+  roleLabel: string;
+  permissions?: string[];
+  children: React.ReactNode;
+}
+
+const TENANT_NAV_ITEMS: NavItem[] = [
+  { label: "Dashboard", href: "/app/dashboard", icon: LayoutDashboard },
+  {
+    label: "Users & Access",
+    href: "/app/users",
+    icon: Users,
+    requiredPermission: [PERMISSIONS.USERS_READ, PERMISSIONS.USERS_MANAGE],
+  },
+  {
+    label: "Departments",
+    href: "/app/departments",
+    icon: FolderKanban,
+    requiredPermission: [PERMISSIONS.DEPARTMENTS_READ, PERMISSIONS.DEPARTMENTS_MANAGE],
+  },
+  {
+    label: "Roles & Permissions",
+    href: "/app/roles",
+    icon: Shield,
+    requiredPermission: [PERMISSIONS.ROLES_READ, PERMISSIONS.ROLES_MANAGE],
+  },
+  {
+    label: "Audit Logs",
+    href: "/app/audit-logs",
+    icon: Activity,
+    requiredPermission: PERMISSIONS.AUDIT_READ,
+  },
+  {
+    label: "Company Profile",
+    href: "/app/company/profile",
+    icon: Building2,
+    requiredPermission: PERMISSIONS.TENANT_READ,
+  },
+  {
+    label: "Settings",
+    href: "/app/company/settings",
+    icon: Settings,
+    requiredPermission: PERMISSIONS.SETTINGS_MANAGE,
+  },
+];
+
+const PLATFORM_NAV_ITEMS: NavItem[] = [
+  { label: "Platform Overview", href: "/platform/dashboard", icon: LayoutDashboard },
+  { label: "Companies", href: "/platform/companies", icon: Building2 },
+  { label: "Platform Users", href: "/platform/users", icon: Users },
+  { label: "Platform Audit", href: "/platform/audit-logs", icon: Activity },
+];
+
+export function WorkspaceShell({
+  mode,
+  userEmail,
+  userName,
+  isPlatformAdmin,
+  activeTenant,
+  availableTenants = [],
+  roleLabel,
+  permissions = [],
+  children,
+}: WorkspaceShellProps) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const navItems =
+    mode === "platform"
+      ? PLATFORM_NAV_ITEMS
+      : TENANT_NAV_ITEMS.filter(
+          (item) => !item.requiredPermission || hasPermission(permissions, item.requiredPermission)
+        );
+
+  const breadcrumbs = pathname
+    .split("/")
+    .filter(Boolean)
+    .map((segment, index, arr) => ({
+      label: segment.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+      href: "/" + arr.slice(0, index + 1).join("/"),
+      isLast: index === arr.length - 1,
+    }));
+
+  async function handleSwitchTenant(tenantId: string) {
+    if (tenantId === activeTenant?.id) return;
+    const res = await switchActiveTenantAction(tenantId);
+    if (!res.success) {
+      toast.error(res.error ?? "Could not switch workspace");
+      return;
+    }
+    toast.success("Switched workspace");
+    router.refresh();
+  }
+
+  const sidebarContent = (
+    <div className="flex h-full flex-col">
+      <div className="flex h-16 items-center justify-between border-b border-border px-4">
+        <Link
+          href={mode === "platform" ? "/platform/dashboard" : "/app/dashboard"}
+          className="flex items-center gap-2.5 font-semibold text-foreground overflow-hidden"
+        >
+          <div
+            className={cn(
+              "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white",
+              mode === "platform" ? "bg-slate-900" : "bg-primary"
+            )}
+          >
+            <Layers className="h-4 w-4" />
+          </div>
+          {!collapsed ? (
+            <span className="truncate text-sm font-semibold tracking-tight">
+              {mode === "platform" ? "Platform Admin" : "ControlHub"}
+            </span>
+          ) : null}
+        </Link>
+        <button
+          type="button"
+          onClick={() => setCollapsed((c) => !c)}
+          className="hidden lg:inline-flex rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        >
+          {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileOpen(false)}
+          className="lg:hidden rounded-md p-1.5 text-muted-foreground hover:bg-muted"
+          aria-label="Close navigation"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <nav className="flex-1 space-y-1 overflow-y-auto p-3" aria-label="Main navigation">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const isActive =
+            pathname === item.href ||
+            (item.href !== "/app/dashboard" &&
+              item.href !== "/platform/dashboard" &&
+              pathname.startsWith(item.href));
+
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={() => setMobileOpen(false)}
+              className={cn(
+                "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                isActive
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                collapsed && "justify-center px-2"
+              )}
+              title={collapsed ? item.label : undefined}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              {!collapsed ? <span className="truncate">{item.label}</span> : null}
+            </Link>
+          );
+        })}
+      </nav>
+
+      {isPlatformAdmin ? (
+        <div className="border-t border-border p-3">
+          <Link
+            href={mode === "platform" ? "/app/dashboard" : "/platform/dashboard"}
+            onClick={() => setMobileOpen(false)}
+            className={cn(
+              "flex items-center gap-2.5 rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs font-medium text-foreground hover:bg-muted",
+              collapsed && "justify-center px-2"
+            )}
+          >
+            <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600" />
+            {!collapsed ? (
+              <span>{mode === "platform" ? "Return to Tenant App" : "Platform Console"}</span>
+            ) : null}
+          </Link>
+        </div>
+      ) : null}
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen flex bg-background">
+      {/* Desktop sidebar */}
+      <aside
+        className={cn(
+          "hidden lg:flex flex-col border-r border-border bg-card transition-all duration-200 shrink-0",
+          collapsed ? "w-16" : "w-64"
+        )}
+      >
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile drawer */}
+      {mobileOpen ? (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-slate-950/40"
+            onClick={() => setMobileOpen(false)}
+          />
+          <aside className="relative z-10 flex w-64 flex-col border-r border-border bg-card">
+            {sidebarContent}
+          </aside>
+        </div>
+      ) : null}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Top bar */}
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-border bg-card/95 px-4 backdrop-blur-xs sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="lg:hidden"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation"
+            >
+              <Menu className="h-5 w-5" />
+            </Button>
+
+            {mode === "tenant" && activeTenant ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" className="max-w-[210px] justify-between gap-2">
+                    <span className="flex items-center gap-2 truncate">
+                      <Building2 className="h-3.5 w-3.5 shrink-0 text-primary" />
+                      <span className="truncate font-medium">{activeTenant.name}</span>
+                    </span>
+                    <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-60">
+                  <DropdownMenuLabel>Switch Company</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {availableTenants.map((tenant) => (
+                    <DropdownMenuItem
+                      key={tenant.tenantId}
+                      onClick={() => handleSwitchTenant(tenant.tenantId)}
+                      className="justify-between"
+                    >
+                      <span className="truncate">{tenant.tenantName}</span>
+                      {tenant.tenantId === activeTenant.id ? (
+                        <Check className="h-4 w-4 text-primary" />
+                      ) : null}
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <Link href="/onboarding/company">
+                      <Plus className="h-4 w-4" />
+                      Create new company
+                    </Link>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <Badge variant="secondary" className="gap-1.5">
+                <ShieldAlert className="h-3.5 w-3.5 text-amber-600" />
+                Platform Super Admin
+              </Badge>
+            )}
+
+            <nav aria-label="Breadcrumb" className="hidden md:flex items-center gap-1 text-xs text-muted-foreground">
+              {breadcrumbs.map((crumb) => (
+                <span key={crumb.href} className="flex items-center gap-1">
+                  <ChevronRight className="h-3 w-3" />
+                  {crumb.isLast ? (
+                    <span className="font-medium text-foreground">{crumb.label}</span>
+                  ) : (
+                    <Link href={crumb.href} className="hover:text-foreground">
+                      {crumb.label}
+                    </Link>
+                  )}
+                </span>
+              ))}
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label="Notifications">
+                  <Bell className="h-4 w-4 text-muted-foreground" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-72">
+                <DropdownMenuLabel>Notifications</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <div className="px-3 py-6 text-center text-xs text-muted-foreground">
+                  You&apos;re all caught up. Workspace alerts will appear here.
+                </div>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" className="gap-2.5 px-2">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+                    {getInitials(userName || userEmail)}
+                  </div>
+                  <div className="hidden sm:flex flex-col items-start text-left">
+                    <span className="text-xs font-medium leading-none text-foreground">
+                      {userName || userEmail}
+                    </span>
+                    <span className="mt-0.5 text-[11px] leading-none text-muted-foreground">
+                      {roleLabel}
+                    </span>
+                  </div>
+                  <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuLabel className="font-normal">
+                  <div className="flex flex-col space-y-1">
+                    <p className="text-sm font-medium leading-none">{userName || "Account"}</p>
+                    <p className="text-xs leading-none text-muted-foreground truncate">
+                      {userEmail}
+                    </p>
+                  </div>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {mode === "tenant" ? (
+                  <DropdownMenuItem asChild>
+                    <Link href="/app/company/profile">
+                      <Building2 className="h-4 w-4" />
+                      Company Profile
+                    </Link>
+                  </DropdownMenuItem>
+                ) : null}
+                {isPlatformAdmin ? (
+                  <DropdownMenuItem asChild>
+                    <Link href={mode === "platform" ? "/app/dashboard" : "/platform/dashboard"}>
+                      <ShieldAlert className="h-4 w-4" />
+                      {mode === "platform" ? "Tenant Workspace" : "Platform Console"}
+                    </Link>
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => signOutAction()}
+                  className="text-destructive focus:text-destructive"
+                >
+                  <LogOut className="h-4 w-4" />
+                  Sign out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </header>
+
+        <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+      </div>
+    </div>
+  );
+}
