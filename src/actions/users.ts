@@ -88,34 +88,44 @@ export async function inviteUserAction(
       }
     }
 
-    // Send real Supabase Auth invitation email via server-only admin client
-    const adminClient = createAdminClient();
-    const { NEXT_PUBLIC_APP_URL } = getPublicEnv();
-    const { error: inviteAuthError } = await adminClient.auth.admin.inviteUserByEmail(
-      normalizedEmail,
-      {
-        redirectTo: `${NEXT_PUBLIC_APP_URL}/auth/callback?next=/app/dashboard`,
-        data: {
-          invited_tenant_id: ctx.activeTenant.id,
-          invited_tenant_name: ctx.activeTenant.name,
-        },
-      }
-    );
+    // Existing ControlHub accounts only need a tenant invitation. Sending a
+    // new Auth invitation requires the server-only service-role key.
+    let emailSent = false;
+    let note = `${normalizedEmail} already has a ControlHub account. Pending workspace invitation recorded; they will join automatically when they sign in.`;
 
-    let emailSent = true;
-    let note = `Invitation email sent to ${normalizedEmail}.`;
-
-    if (inviteAuthError) {
-      const msg = inviteAuthError.message.toLowerCase();
-      if (msg.includes("already") && msg.includes("registered")) {
-        // Existing ControlHub user: cannot use inviteUserByEmail, but can create pending workspace invite
-        emailSent = false;
-        note = `${normalizedEmail} already has a ControlHub account. Pending workspace invitation recorded; they will join automatically when they sign in.`;
-      } else {
+    if (!existingProfile) {
+      if (!process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
         return {
           success: false,
-          error: `Supabase Auth could not send invitation: ${inviteAuthError.message}`,
+          error:
+            "Email invitations are not configured on this server. Ask your administrator to add SUPABASE_SERVICE_ROLE_KEY to the server environment and restart the app.",
         };
+      }
+
+      const adminClient = createAdminClient();
+      const { NEXT_PUBLIC_APP_URL } = getPublicEnv();
+      const { error: inviteAuthError } = await adminClient.auth.admin.inviteUserByEmail(
+        normalizedEmail,
+        {
+          redirectTo: `${NEXT_PUBLIC_APP_URL}/auth/callback?next=/app/dashboard`,
+          data: {
+            invited_tenant_id: ctx.activeTenant.id,
+            invited_tenant_name: ctx.activeTenant.name,
+          },
+        }
+      );
+
+      if (!inviteAuthError) {
+        emailSent = true;
+        note = `Invitation email sent to ${normalizedEmail}.`;
+      } else {
+        const msg = inviteAuthError.message.toLowerCase();
+        if (!(msg.includes("already") && msg.includes("registered"))) {
+          return {
+            success: false,
+            error: `Supabase Auth could not send invitation: ${inviteAuthError.message}`,
+          };
+        }
       }
     }
 
