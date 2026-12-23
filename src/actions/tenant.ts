@@ -34,15 +34,18 @@ export async function createCompanyAction(
   }
 
   try {
-    await requireAuthSession();
+    const session = await requireAuthSession();
     const supabase = await createClient();
+
+    // Ensure the authenticated user's profile exists before onboarding RPC
+    await supabase.rpc("ensure_current_user_profile");
 
     const { data: tenantId, error } = await supabase.rpc("create_company_with_owner", {
       p_name: parsed.data.name,
       p_slug: parsed.data.slug,
       p_legal_name: parsed.data.legalName || null,
       p_industry: parsed.data.industry,
-      p_business_email: parsed.data.businessEmail,
+      p_business_email: parsed.data.businessEmail || session.email,
       p_country: parsed.data.country,
       p_timezone: parsed.data.timezone,
       p_website: parsed.data.website || null,
@@ -53,8 +56,27 @@ export async function createCompanyAction(
       return { success: false, error: error?.message ?? "Unable to create company workspace." };
     }
 
+    const createdTenantId = tenantId as string;
+
+    // Verify server-side that the authenticated user's active membership exists for the new tenant
+    const { data: verifiedMembership, error: memVerifyErr } = await supabase
+      .from("tenant_memberships")
+      .select("id")
+      .eq("tenant_id", createdTenantId)
+      .eq("user_id", session.userId)
+      .eq("status", "active")
+      .maybeSingle();
+
+    if (memVerifyErr || !verifiedMembership) {
+      return {
+        success: false,
+        error:
+          "Company was created, but active owner membership could not be verified. Please refresh or contact support without re-submitting.",
+      };
+    }
+
     const cookieStore = await cookies();
-    cookieStore.set(ACTIVE_TENANT_COOKIE, tenantId as string, {
+    cookieStore.set(ACTIVE_TENANT_COOKIE, createdTenantId, {
       httpOnly: true,
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
@@ -62,8 +84,10 @@ export async function createCompanyAction(
       maxAge: 60 * 60 * 24 * 30,
     });
 
+    revalidatePath("/", "layout");
     revalidatePath("/app", "layout");
-    return { success: true, data: { tenantId: tenantId as string } };
+    revalidatePath("/app/dashboard");
+    return { success: true, data: { tenantId: createdTenantId } };
   } catch (err) {
     return { success: false, error: getErrorMessage(err) };
   }

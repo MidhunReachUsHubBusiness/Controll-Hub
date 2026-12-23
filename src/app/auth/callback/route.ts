@@ -11,7 +11,8 @@ export async function GET(request: Request) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      // Accept any pending invitations for this verified user's email
+      // Ensure profile exists and accept any pending invitations for this verified user's email
+      await supabase.rpc("ensure_current_user_profile");
       await supabase.rpc("accept_pending_invitations");
       return NextResponse.redirect(`${origin}${safeNext}`);
     }

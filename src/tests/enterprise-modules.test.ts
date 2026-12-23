@@ -112,13 +112,13 @@ describe("Enterprise RBAC permission isolation", () => {
     const employeePerms = [
       PERMISSIONS.TENANT_READ,
       PERMISSIONS.TASKS_VIEW_SELF,
-      PERMISSIONS.PAYROLL_SELF,
+      PERMISSIONS.PAYROLL_VIEW_SELF,
       PERMISSIONS.AI_USE,
     ];
     expect(hasPermission(employeePerms, PERMISSIONS.PAYROLL_MANAGE)).toBe(false);
     expect(hasPermission(employeePerms, PERMISSIONS.FINANCE_INVOICES_MANAGE)).toBe(false);
     expect(hasPermission(employeePerms, PERMISSIONS.INTEGRATIONS_MANAGE)).toBe(false);
     expect(hasPermission(employeePerms, PERMISSIONS.WORKFLOWS_MANAGE)).toBe(false);
-    expect(hasPermission(employeePerms, PERMISSIONS.PAYROLL_SELF)).toBe(true);
+    expect(hasPermission(employeePerms, PERMISSIONS.PAYROLL_VIEW_SELF)).toBe(true);
   });
 });

@@ -21,7 +21,7 @@ export default async function BillingPage() {
     supabase
       .from("tenant_subscriptions")
       .select("plan_id, billing_cycle, status")
-      .eq("tenant_id", context.tenantId)
+      .eq("tenant_id", context.activeTenant.id)
       .maybeSingle(),
   ]);
 

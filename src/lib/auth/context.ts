@@ -59,7 +59,35 @@ export async function getAuthSession(): Promise<AuthSession | null> {
       .maybeSingle(),
   ]);
 
-  const resolvedProfile: Profile = profile ?? {
+  let resolvedRow = profile as Profile | null;
+
+  if (!resolvedRow) {
+    // Recover missing profile row idempotently for existing auth users
+    const { data: ensuredProfile } = await supabase.rpc("ensure_current_user_profile");
+    if (ensuredProfile) {
+      resolvedRow = ensuredProfile as Profile;
+    } else {
+      const fallbackName =
+        (user.user_metadata?.full_name as string | undefined)?.trim() ||
+        user.email?.split("@")[0] ||
+        null;
+      const { data: upsertedProfile } = await supabase
+        .from("profiles")
+        .upsert(
+          {
+            id: user.id,
+            email: user.email ?? "",
+            full_name: fallbackName,
+          },
+          { onConflict: "id" }
+        )
+        .select("*")
+        .maybeSingle();
+      resolvedRow = (upsertedProfile as Profile | null) ?? null;
+    }
+  }
+
+  const resolvedProfile: Profile = resolvedRow ?? {
     id: user.id,
     email: user.email ?? "",
     full_name: (user.user_metadata?.full_name as string | undefined) ?? null,

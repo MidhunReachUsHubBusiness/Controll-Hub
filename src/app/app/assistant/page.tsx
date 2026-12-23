@@ -10,8 +10,8 @@ export default async function AssistantPage() {
   const { data: latestConv } = await supabase
     .from("ai_conversations")
     .select("id")
-    .eq("tenant_id", context.tenantId)
-    .eq("user_id", context.user.id)
+    .eq("tenant_id", context.activeTenant.id)
+    .eq("user_id", context.userId)
     .order("updated_at", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -20,7 +20,7 @@ export default async function AssistantPage() {
     ? await supabase
         .from("ai_messages")
         .select("id, role, content, created_at")
-        .eq("tenant_id", context.tenantId)
+        .eq("tenant_id", context.activeTenant.id)
         .eq("conversation_id", latestConv.id)
         .order("created_at", { ascending: true })
     : { data: [] };

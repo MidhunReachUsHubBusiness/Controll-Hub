@@ -19,15 +19,15 @@ export default async function ExecutiveAnalyticsPage() {
     { data: invoices },
     { data: expenses },
   ] = await Promise.all([
-    supabase.from("employees").select("id", { count: "exact", head: true }).eq("tenant_id", context.tenantId).eq("employment_status", "active"),
-    supabase.from("projects").select("id", { count: "exact", head: true }).eq("tenant_id", context.tenantId).in("status", ["planning", "active"]),
-    supabase.from("tasks").select("id", { count: "exact", head: true }).eq("tenant_id", context.tenantId).neq("status", "done"),
-    supabase.from("tasks").select("id", { count: "exact", head: true }).eq("tenant_id", context.tenantId).neq("status", "done").lt("due_date", today),
-    supabase.from("support_tickets").select("id", { count: "exact", head: true }).eq("tenant_id", context.tenantId).in("status", ["open", "in_progress"]),
-    supabase.from("dev_deployments").select("id", { count: "exact", head: true }).eq("tenant_id", context.tenantId),
-    supabase.from("crm_opportunities").select("expected_revenue, status").eq("tenant_id", context.tenantId),
-    supabase.from("invoices").select("total_cents, status").eq("tenant_id", context.tenantId),
-    supabase.from("expenses").select("amount_cents").eq("tenant_id", context.tenantId),
+    supabase.from("employees").select("id", { count: "exact", head: true }).eq("tenant_id", context.activeTenant.id).eq("employment_status", "active"),
+    supabase.from("projects").select("id", { count: "exact", head: true }).eq("tenant_id", context.activeTenant.id).in("status", ["planning", "active"]),
+    supabase.from("tasks").select("id", { count: "exact", head: true }).eq("tenant_id", context.activeTenant.id).neq("status", "done"),
+    supabase.from("tasks").select("id", { count: "exact", head: true }).eq("tenant_id", context.activeTenant.id).neq("status", "done").lt("due_date", today),
+    supabase.from("support_tickets").select("id", { count: "exact", head: true }).eq("tenant_id", context.activeTenant.id).in("status", ["open", "in_progress"]),
+    supabase.from("dev_deployments").select("id", { count: "exact", head: true }).eq("tenant_id", context.activeTenant.id),
+    supabase.from("crm_opportunities").select("expected_revenue, status").eq("tenant_id", context.activeTenant.id),
+    supabase.from("invoices").select("total_cents, status").eq("tenant_id", context.activeTenant.id),
+    supabase.from("expenses").select("amount_cents").eq("tenant_id", context.activeTenant.id),
   ]);
 
   const pipelineValue = (opps ?? [])
@@ -56,7 +56,7 @@ export default async function ExecutiveAnalyticsPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Executive Business Intelligence</h1>
         <p className="text-sm text-muted-foreground">
-          Cross-module operational metrics calculated from authorized {context.tenantName} records.
+          Cross-module operational metrics calculated from authorized {context.activeTenant.name} records.
         </p>
       </div>
 

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { requireActiveTenantContext, requireTenantPermission } from "@/lib/auth/context";
 import { PERMISSIONS } from "@/lib/auth/constants";
 import { createClient } from "@/lib/supabase/server";
-import { recordAuditLog } from "@/lib/audit";
+import { logAuditEvent } from "@/lib/audit/logger";
 import type { ActionResult } from "@/actions/tenant";
 import { redactIntegrationConfig, verifyProviderConfiguration } from "@/lib/integrations/adapter";
 import { evaluateWorkflowCondition } from "@/lib/workflows/engine";
@@ -35,7 +35,7 @@ export async function configureIntegrationAction(
       .from("tenant_integrations")
       .upsert(
         {
-          tenant_id: context.tenantId,
+          tenant_id: context.activeTenant.id,
           provider_key: parsed.data.providerKey,
           status: check.status,
           display_label: parsed.data.displayLabel || parsed.data.providerKey,
@@ -44,7 +44,7 @@ export async function configureIntegrationAction(
             endpointUrl: parsed.data.endpointUrl || null,
           }),
           last_error: check.ok ? null : check.message,
-          updated_by: context.user.id,
+          updated_by: context.userId,
         },
         { onConflict: "tenant_id,provider_key" }
       )
@@ -54,16 +54,18 @@ export async function configureIntegrationAction(
     if (error || !data) return { success: false, error: error?.message ?? "Failed to save integration" };
 
     await supabase.from("integration_sync_logs").insert({
-      tenant_id: context.tenantId,
+      tenant_id: context.activeTenant.id,
       tenant_integration_id: data.id,
       event_type: "configuration.updated",
       status: check.ok ? "success" : "warning",
       message: check.message,
     });
 
-    await recordAuditLog({
-      tenantId: context.tenantId,
-      actorUserId: context.user.id,
+    await logAuditEvent({
+      tenantId: context.activeTenant.id,
+      actorUserId: context.userId,
+      actorEmail: context.email,
+      scope: "tenant",
       action: "integration.configured",
       targetType: "tenant_integration",
       targetId: data.id,
@@ -84,15 +86,17 @@ export async function disconnectIntegrationAction(integrationId: string): Promis
 
     const { error } = await supabase
       .from("tenant_integrations")
-      .update({ status: "disconnected", config_metadata: {}, last_error: null, updated_by: context.user.id })
+      .update({ status: "disconnected", config_metadata: {}, last_error: null, updated_by: context.userId })
       .eq("id", integrationId)
-      .eq("tenant_id", context.tenantId);
+      .eq("tenant_id", context.activeTenant.id);
 
     if (error) return { success: false, error: error.message };
 
-    await recordAuditLog({
-      tenantId: context.tenantId,
-      actorUserId: context.user.id,
+    await logAuditEvent({
+      tenantId: context.activeTenant.id,
+      actorUserId: context.userId,
+      actorEmail: context.email,
+      scope: "tenant",
       action: "integration.disconnected",
       targetType: "tenant_integration",
       targetId: integrationId,
@@ -136,7 +140,7 @@ export async function createWorkflowAction(
     const { data, error } = await supabase
       .from("workflows")
       .insert({
-        tenant_id: context.tenantId,
+        tenant_id: context.activeTenant.id,
         name: parsed.data.name,
         description: parsed.data.description || null,
         trigger_event: parsed.data.triggerEvent,
@@ -145,16 +149,18 @@ export async function createWorkflowAction(
         condition_value: parsed.data.conditionValue || null,
         action_type: parsed.data.actionType,
         action_config: { title: parsed.data.notificationTitle || parsed.data.name },
-        created_by: context.user.id,
+        created_by: context.userId,
       })
       .select("id")
       .single();
 
     if (error || !data) return { success: false, error: error?.message ?? "Failed to create workflow" };
 
-    await recordAuditLog({
-      tenantId: context.tenantId,
-      actorUserId: context.user.id,
+    await logAuditEvent({
+      tenantId: context.activeTenant.id,
+      actorUserId: context.userId,
+      actorEmail: context.email,
+      scope: "tenant",
       action: "workflow.created",
       targetType: "workflow",
       targetId: data.id,
@@ -177,7 +183,7 @@ export async function toggleWorkflowAction(workflowId: string, isActive: boolean
       .from("workflows")
       .update({ is_active: isActive })
       .eq("id", workflowId)
-      .eq("tenant_id", context.tenantId);
+      .eq("tenant_id", context.activeTenant.id);
 
     if (error) return { success: false, error: error.message };
     revalidatePath("/app/workflows");
@@ -196,14 +202,14 @@ export async function runWorkflowTestAction(workflowId: string): Promise<ActionR
       .from("workflows")
       .select("*")
       .eq("id", workflowId)
-      .eq("tenant_id", context.tenantId)
+      .eq("tenant_id", context.activeTenant.id)
       .single();
 
     if (fetchError || !wf) return { success: false, error: "Workflow not found" };
 
     const samplePayload: Record<string, unknown> = {
       event: wf.trigger_event,
-      tenantId: context.tenantId,
+      tenantId: context.activeTenant.id,
       priority: "high",
       amount: 1000,
     };
@@ -219,8 +225,8 @@ export async function runWorkflowTestAction(workflowId: string): Promise<ActionR
 
     if (matched && wf.action_type === "create_notification") {
       await supabase.from("notifications").insert({
-        tenant_id: context.tenantId,
-        user_id: context.user.id,
+        tenant_id: context.activeTenant.id,
+        user_id: context.userId,
         title: (wf.action_config as { title?: string } | null)?.title || `Workflow: ${wf.name}`,
         body: `Executed dry-run test for trigger ${wf.trigger_event}.`,
         category: "workflow",
@@ -229,7 +235,7 @@ export async function runWorkflowTestAction(workflowId: string): Promise<ActionR
     }
 
     await supabase.from("workflow_executions").insert({
-      tenant_id: context.tenantId,
+      tenant_id: context.activeTenant.id,
       workflow_id: wf.id,
       status: matched ? "success" : "skipped",
       trigger_payload: samplePayload,
@@ -253,8 +259,8 @@ export async function markNotificationReadAction(notificationId: string): Promis
       .from("notifications")
       .update({ is_read: true, read_at: new Date().toISOString() })
       .eq("id", notificationId)
-      .eq("tenant_id", context.tenantId)
-      .eq("user_id", context.user.id);
+      .eq("tenant_id", context.activeTenant.id)
+      .eq("user_id", context.userId);
 
     if (error) return { success: false, error: error.message };
     revalidatePath("/app/notifications");
@@ -282,20 +288,22 @@ export async function createAnnouncementAction(
     const { data, error } = await supabase
       .from("announcements")
       .insert({
-        tenant_id: context.tenantId,
+        tenant_id: context.activeTenant.id,
         title: parsed.data.title,
         body: parsed.data.body,
         priority: parsed.data.priority,
-        published_by: context.user.id,
+        published_by: context.userId,
       })
       .select("id")
       .single();
 
     if (error || !data) return { success: false, error: error?.message ?? "Failed to publish announcement" };
 
-    await recordAuditLog({
-      tenantId: context.tenantId,
-      actorUserId: context.user.id,
+    await logAuditEvent({
+      tenantId: context.activeTenant.id,
+      actorUserId: context.userId,
+      actorEmail: context.email,
+      scope: "tenant",
       action: "announcement.published",
       targetType: "announcement",
       targetId: data.id,

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -24,7 +23,6 @@ import {
 } from "@/components/ui/card";
 
 export function CompanyOnboardingForm({ defaultEmail }: { defaultEmail: string }) {
-  const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
   const [slugEditedManually, setSlugEditedManually] = useState(false);
 
@@ -67,8 +65,9 @@ export function CompanyOnboardingForm({ defaultEmail }: { defaultEmail: string }
     }
 
     toast.success("Company workspace created");
-    router.push("/app/dashboard");
-    router.refresh();
+    // Perform a full navigation so the newly-set HttpOnly active tenant cookie
+    // bypasses any stale App Router prefetch cache from before onboarding.
+    window.location.assign("/app/dashboard");
   }
 
   return (

@@ -17,12 +17,12 @@ export default async function WorkflowsPage() {
       .select(
         "id, name, description, trigger_event, condition_field, condition_operator, condition_value, action_type, is_active"
       )
-      .eq("tenant_id", context.tenantId)
+      .eq("tenant_id", context.activeTenant.id)
       .order("created_at", { ascending: false }),
     supabase
       .from("workflow_executions")
       .select("id, workflow_id, status, result_summary, executed_at")
-      .eq("tenant_id", context.tenantId)
+      .eq("tenant_id", context.activeTenant.id)
       .order("executed_at", { ascending: false })
       .limit(25),
   ]);

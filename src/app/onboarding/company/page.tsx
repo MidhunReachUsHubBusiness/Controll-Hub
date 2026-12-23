@@ -21,7 +21,11 @@ export default function CompanyOnboardingPage() {
             </div>
             <span>ControlHub</span>
           </Link>
-          <Link href="/app/dashboard" className="text-sm text-muted-foreground hover:text-foreground">
+          <Link
+            href="/app/dashboard"
+            prefetch={false}
+            className="text-sm text-muted-foreground hover:text-foreground"
+          >
             Back to Workspace
           </Link>
         </div>

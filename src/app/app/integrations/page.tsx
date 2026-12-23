@@ -20,11 +20,11 @@ export default async function IntegrationsPage() {
     supabase
       .from("tenant_integrations")
       .select("id, provider_key, status, display_label, config_metadata, last_error, updated_at")
-      .eq("tenant_id", context.tenantId),
+      .eq("tenant_id", context.activeTenant.id),
     supabase
       .from("integration_sync_logs")
       .select("id, event_type, status, message, created_at")
-      .eq("tenant_id", context.tenantId)
+      .eq("tenant_id", context.activeTenant.id)
       .order("created_at", { ascending: false })
       .limit(20),
   ]);

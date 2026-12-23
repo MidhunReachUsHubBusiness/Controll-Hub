@@ -255,7 +255,7 @@ const TENANT_NAV_GROUPS: NavGroup[] = [
         requiredPermission: [
           PERMISSIONS.PAYROLL_VIEW,
           PERMISSIONS.PAYROLL_MANAGE,
-          PERMISSIONS.PAYROLL_SELF,
+          PERMISSIONS.PAYROLL_VIEW_SELF,
         ],
       },
       {

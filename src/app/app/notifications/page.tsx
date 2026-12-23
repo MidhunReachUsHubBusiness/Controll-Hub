@@ -12,14 +12,14 @@ export default async function NotificationsPage() {
     supabase
       .from("notifications")
       .select("id, title, body, category, is_read, created_at")
-      .eq("tenant_id", context.tenantId)
-      .eq("user_id", context.user.id)
+      .eq("tenant_id", context.activeTenant.id)
+      .eq("user_id", context.userId)
       .order("created_at", { ascending: false })
       .limit(30),
     supabase
       .from("announcements")
       .select("id, title, body, priority, published_at")
-      .eq("tenant_id", context.tenantId)
+      .eq("tenant_id", context.activeTenant.id)
       .order("published_at", { ascending: false })
       .limit(20),
   ]);

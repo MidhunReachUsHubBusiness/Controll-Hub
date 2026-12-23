@@ -12,11 +12,17 @@ export function hasPermission(
   userPermissions: readonly string[],
   required: string | readonly string[]
 ): boolean {
+  if (!required) {
+    return false;
+  }
   const permSet = new Set(userPermissions);
   if (typeof required === "string") {
     return permSet.has(required);
   }
-  return required.some((key) => permSet.has(key));
+  if (!Array.isArray(required) || required.length === 0) {
+    return false;
+  }
+  return required.some((key) => typeof key === "string" && permSet.has(key));
 }
 
 export function hasAllPermissions(

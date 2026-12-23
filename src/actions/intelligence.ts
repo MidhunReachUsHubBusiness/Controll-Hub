@@ -5,7 +5,7 @@ import { z } from "zod";
 import { requirePlatformAdmin, requireTenantPermission } from "@/lib/auth/context";
 import { PERMISSIONS } from "@/lib/auth/constants";
 import { createClient } from "@/lib/supabase/server";
-import { recordAuditLog } from "@/lib/audit";
+import { logAuditEvent } from "@/lib/audit/logger";
 import type { ActionResult } from "@/actions/tenant";
 
 const aiQuerySchema = z.object({
@@ -28,8 +28,8 @@ export async function askAiAssistantAction(
       const { data: conv, error: convErr } = await supabase
         .from("ai_conversations")
         .insert({
-          tenant_id: context.tenantId,
-          user_id: context.user.id,
+          tenant_id: context.activeTenant.id,
+          user_id: context.userId,
           title: parsed.data.question.slice(0, 60),
         })
         .select("id")
@@ -39,9 +39,9 @@ export async function askAiAssistantAction(
     }
 
     await supabase.from("ai_messages").insert({
-      tenant_id: context.tenantId,
+      tenant_id: context.activeTenant.id,
       conversation_id: conversationId,
-      user_id: context.user.id,
+      user_id: context.userId,
       role: "user",
       content: parsed.data.question,
     });
@@ -57,13 +57,13 @@ export async function askAiAssistantAction(
       { data: opportunities },
       { data: invoices },
     ] = await Promise.all([
-      supabase.from("employees").select("id", { count: "exact", head: true }).eq("tenant_id", context.tenantId).eq("employment_status", "active"),
-      supabase.from("projects").select("id", { count: "exact", head: true }).eq("tenant_id", context.tenantId).in("status", ["planning", "active"]),
-      supabase.from("tasks").select("id", { count: "exact", head: true }).eq("tenant_id", context.tenantId).neq("status", "done"),
-      supabase.from("tasks").select("id", { count: "exact", head: true }).eq("tenant_id", context.tenantId).neq("status", "done").lt("due_date", today),
-      supabase.from("support_tickets").select("id", { count: "exact", head: true }).eq("tenant_id", context.tenantId).in("status", ["open", "in_progress"]),
-      supabase.from("crm_opportunities").select("expected_revenue, status").eq("tenant_id", context.tenantId),
-      supabase.from("invoices").select("total_cents, status").eq("tenant_id", context.tenantId),
+      supabase.from("employees").select("id", { count: "exact", head: true }).eq("tenant_id", context.activeTenant.id).eq("employment_status", "active"),
+      supabase.from("projects").select("id", { count: "exact", head: true }).eq("tenant_id", context.activeTenant.id).in("status", ["planning", "active"]),
+      supabase.from("tasks").select("id", { count: "exact", head: true }).eq("tenant_id", context.activeTenant.id).neq("status", "done"),
+      supabase.from("tasks").select("id", { count: "exact", head: true }).eq("tenant_id", context.activeTenant.id).neq("status", "done").lt("due_date", today),
+      supabase.from("support_tickets").select("id", { count: "exact", head: true }).eq("tenant_id", context.activeTenant.id).in("status", ["open", "in_progress"]),
+      supabase.from("crm_opportunities").select("expected_revenue, status").eq("tenant_id", context.activeTenant.id),
+      supabase.from("invoices").select("total_cents, status").eq("tenant_id", context.activeTenant.id),
     ]);
 
     const openPipeline = (opportunities ?? [])
@@ -76,7 +76,7 @@ export async function askAiAssistantAction(
 
     const qLower = parsed.data.question.toLowerCase();
     const lines: string[] = [
-      `Grounded Workspace Snapshot for ${context.tenantName}:`,
+      `Grounded Workspace Snapshot for ${context.activeTenant.name}:`,
       `• Active Employees: ${employeeCount ?? 0}`,
       `• Active / Planning Projects: ${activeProjects ?? 0}`,
       `• Open Tasks: ${pendingTasks ?? 0} (${overdueTasks ?? 0} overdue)`,
@@ -105,9 +105,9 @@ export async function askAiAssistantAction(
     const answer = lines.join("\n");
 
     await supabase.from("ai_messages").insert({
-      tenant_id: context.tenantId,
+      tenant_id: context.activeTenant.id,
       conversation_id: conversationId,
-      user_id: context.user.id,
+      user_id: context.userId,
       role: "assistant",
       content: answer,
       grounding_summary: {
@@ -146,7 +146,7 @@ export async function selectTenantPlanAction(
       .from("tenant_subscriptions")
       .upsert(
         {
-          tenant_id: context.tenantId,
+          tenant_id: context.activeTenant.id,
           plan_id: parsed.data.planId,
           billing_cycle: parsed.data.billingCycle,
           status: "active",
@@ -157,9 +157,11 @@ export async function selectTenantPlanAction(
 
     if (error) return { success: false, error: error.message };
 
-    await recordAuditLog({
-      tenantId: context.tenantId,
-      actorUserId: context.user.id,
+    await logAuditEvent({
+      tenantId: context.activeTenant.id,
+      actorUserId: context.userId,
+      actorEmail: context.email,
+      scope: "tenant",
       action: "billing.plan_updated",
       targetType: "tenant_subscription",
       targetId: parsed.data.planId,
