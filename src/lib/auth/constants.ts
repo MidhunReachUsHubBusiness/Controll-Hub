@@ -71,6 +71,39 @@ export const PERMISSIONS = {
   LEAVE_READ: "leave.read",
   LEAVE_APPROVE: "leave.approve",
   LEAVE_SELF: "leave.self",
+  // Phase 3 & 4 Payroll & Finance
+  PAYROLL_VIEW: "payroll.view",
+  PAYROLL_MANAGE: "payroll.manage",
+  PAYROLL_APPROVE: "payroll.approve",
+  PAYROLL_VIEW_SELF: "payroll.view_self",
+  FINANCE_VIEW: "finance.view",
+  FINANCE_MANAGE: "finance.manage",
+  FINANCE_INVOICES_MANAGE: "finance.invoices.manage",
+  FINANCE_EXPENSES_MANAGE: "finance.expenses.manage",
+  FINANCE_REPORTS_VIEW: "finance.reports.view",
+  // Phase 5 & 6 Dev, DevOps, Support, Assets, Knowledge
+  DEV_VIEW: "dev.view",
+  DEV_MANAGE: "dev.manage",
+  DEVOPS_VIEW: "devops.view",
+  DEVOPS_MANAGE: "devops.manage",
+  SUPPORT_VIEW: "support.view",
+  SUPPORT_MANAGE: "support.manage",
+  ASSETS_VIEW: "assets.view",
+  ASSETS_MANAGE: "assets.manage",
+  KNOWLEDGE_VIEW: "knowledge.view",
+  KNOWLEDGE_MANAGE: "knowledge.manage",
+  // Phase 7 & 8 Integrations, Workflows, Notifications
+  INTEGRATIONS_VIEW: "integrations.view",
+  INTEGRATIONS_MANAGE: "integrations.manage",
+  WORKFLOWS_VIEW: "workflows.view",
+  WORKFLOWS_MANAGE: "workflows.manage",
+  NOTIFICATIONS_VIEW: "notifications.view",
+  NOTIFICATIONS_MANAGE: "notifications.manage",
+  // Phase 9 & 10 Analytics, AI Assistant, Billing
+  ANALYTICS_VIEW: "analytics.view",
+  AI_USE: "ai.use",
+  BILLING_VIEW: "billing.view",
+  BILLING_MANAGE: "billing.manage",
 } as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

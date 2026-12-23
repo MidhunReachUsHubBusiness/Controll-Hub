@@ -620,6 +620,58 @@ export async function updateTaskStatusAction(
 
     if (error) return { success: false, error: error.message };
     revalidatePath("/app/tasks");
+    revalidatePath(`/app/tasks/${taskId}`);
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: getErrorMessage(err) };
+  }
+}
+
+export async function addTaskChecklistItemAction(
+  taskId: string,
+  title: string
+): Promise<ActionResult> {
+  if (!title.trim()) return { success: false, error: "Checklist item cannot be empty." };
+  try {
+    const ctx = await requireTenantPermission([
+      PERMISSIONS.TASKS_MANAGE,
+      PERMISSIONS.TASKS_VIEW_SELF,
+    ]);
+    const supabase = await createClient();
+
+    const { error } = await supabase.from("task_checklists").insert({
+      tenant_id: ctx.activeTenant.id,
+      task_id: taskId,
+      title: title.trim(),
+    });
+    if (error) return { success: false, error: error.message };
+    revalidatePath(`/app/tasks/${taskId}`);
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: getErrorMessage(err) };
+  }
+}
+
+export async function toggleTaskChecklistItemAction(
+  itemId: string,
+  taskId: string,
+  isCompleted: boolean
+): Promise<ActionResult> {
+  try {
+    const ctx = await requireTenantPermission([
+      PERMISSIONS.TASKS_MANAGE,
+      PERMISSIONS.TASKS_VIEW_SELF,
+    ]);
+    const supabase = await createClient();
+
+    const { error } = await supabase
+      .from("task_checklists")
+      .update({ is_completed: isCompleted })
+      .eq("id", itemId)
+      .eq("tenant_id", ctx.activeTenant.id);
+
+    if (error) return { success: false, error: error.message };
+    revalidatePath(`/app/tasks/${taskId}`);
     return { success: true };
   } catch (err) {
     return { success: false, error: getErrorMessage(err) };
@@ -646,6 +698,58 @@ export async function addTaskCommentAction(taskId: string, body: string): Promis
 
     if (error) return { success: false, error: error.message };
     revalidatePath("/app/tasks");
+    revalidatePath(`/app/tasks/${taskId}`);
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: getErrorMessage(err) };
+  }
+}
+
+export async function addTaskChecklistItemAction(
+  taskId: string,
+  title: string
+): Promise<ActionResult> {
+  if (!title.trim()) return { success: false, error: "Checklist item cannot be empty." };
+  try {
+    const ctx = await requireTenantPermission([
+      PERMISSIONS.TASKS_MANAGE,
+      PERMISSIONS.TASKS_VIEW_SELF,
+    ]);
+    const supabase = await createClient();
+
+    const { error } = await supabase.from("task_checklists").insert({
+      tenant_id: ctx.activeTenant.id,
+      task_id: taskId,
+      title: title.trim(),
+    });
+    if (error) return { success: false, error: error.message };
+    revalidatePath(`/app/tasks/${taskId}`);
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: getErrorMessage(err) };
+  }
+}
+
+export async function toggleTaskChecklistItemAction(
+  itemId: string,
+  taskId: string,
+  isCompleted: boolean
+): Promise<ActionResult> {
+  try {
+    const ctx = await requireTenantPermission([
+      PERMISSIONS.TASKS_MANAGE,
+      PERMISSIONS.TASKS_VIEW_SELF,
+    ]);
+    const supabase = await createClient();
+
+    const { error } = await supabase
+      .from("task_checklists")
+      .update({ is_completed: isCompleted })
+      .eq("id", itemId)
+      .eq("tenant_id", ctx.activeTenant.id);
+
+    if (error) return { success: false, error: error.message };
+    revalidatePath(`/app/tasks/${taskId}`);
     return { success: true };
   } catch (err) {
     return { success: false, error: getErrorMessage(err) };

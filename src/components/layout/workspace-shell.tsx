@@ -7,6 +7,8 @@ import {
   Activity,
   BarChart3,
   Bell,
+  BookOpen,
+  Bot,
   Briefcase,
   Building2,
   CalendarClock,
@@ -17,24 +19,33 @@ import {
   ChevronRight,
   Clock,
   Contact,
+  CreditCard,
   FolderKanban,
+  GitBranch,
   Handshake,
   IdCard,
   Kanban,
   Layers,
   LayoutDashboard,
+  LifeBuoy,
   ListChecks,
   LogOut,
   Menu,
+  Package,
   PanelLeftClose,
   PanelLeftOpen,
+  Plug,
   Plus,
+  Receipt,
+  Rocket,
   Settings,
   Shield,
   ShieldAlert,
   TrendingUp,
   UserCheck,
   Users,
+  Wallet,
+  Workflow,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -123,6 +134,11 @@ const TENANT_NAV_GROUPS: NavGroup[] = [
           PERMISSIONS.LEAVE_APPROVE,
           PERMISSIONS.LEAVE_SELF,
         ],
+      },
+      {
+        label: "Holidays",
+        href: "/app/holidays",
+        icon: CalendarClock,
       },
     ],
   },
@@ -230,6 +246,146 @@ const TENANT_NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    title: "Finance & Payroll",
+    items: [
+      {
+        label: "Payroll",
+        href: "/app/payroll",
+        icon: Wallet,
+        requiredPermission: [
+          PERMISSIONS.PAYROLL_VIEW,
+          PERMISSIONS.PAYROLL_MANAGE,
+          PERMISSIONS.PAYROLL_SELF,
+        ],
+      },
+      {
+        label: "Finance Overview",
+        href: "/app/finance",
+        icon: TrendingUp,
+        requiredPermission: [
+          PERMISSIONS.FINANCE_VIEW,
+          PERMISSIONS.FINANCE_REPORTS_VIEW,
+        ],
+      },
+      {
+        label: "Invoices",
+        href: "/app/finance/invoices",
+        icon: Receipt,
+        requiredPermission: [
+          PERMISSIONS.FINANCE_VIEW,
+          PERMISSIONS.FINANCE_INVOICES_MANAGE,
+        ],
+      },
+      {
+        label: "Expenses",
+        href: "/app/finance/expenses",
+        icon: CreditCard,
+        requiredPermission: [
+          PERMISSIONS.FINANCE_VIEW,
+          PERMISSIONS.FINANCE_EXPENSES_MANAGE,
+        ],
+      },
+      {
+        label: "Chart of Accounts",
+        href: "/app/finance/accounts",
+        icon: Layers,
+        requiredPermission: [PERMISSIONS.FINANCE_VIEW],
+      },
+    ],
+  },
+  {
+    title: "Engineering & Ops",
+    items: [
+      {
+        label: "Development",
+        href: "/app/dev",
+        icon: GitBranch,
+        requiredPermission: [PERMISSIONS.DEV_VIEW, PERMISSIONS.DEV_MANAGE],
+      },
+      {
+        label: "DevOps",
+        href: "/app/devops",
+        icon: Rocket,
+        requiredPermission: [PERMISSIONS.DEVOPS_VIEW, PERMISSIONS.DEVOPS_MANAGE],
+      },
+      {
+        label: "Support",
+        href: "/app/support",
+        icon: LifeBuoy,
+        requiredPermission: [PERMISSIONS.SUPPORT_VIEW, PERMISSIONS.SUPPORT_MANAGE],
+      },
+      {
+        label: "Assets",
+        href: "/app/assets",
+        icon: Package,
+        requiredPermission: [PERMISSIONS.ASSETS_VIEW, PERMISSIONS.ASSETS_MANAGE],
+      },
+      {
+        label: "Knowledge Base",
+        href: "/app/knowledge",
+        icon: BookOpen,
+        requiredPermission: [
+          PERMISSIONS.KNOWLEDGE_VIEW,
+          PERMISSIONS.KNOWLEDGE_MANAGE,
+        ],
+      },
+    ],
+  },
+  {
+    title: "Platform & AI",
+    items: [
+      {
+        label: "Analytics",
+        href: "/app/analytics",
+        icon: BarChart3,
+        requiredPermission: [PERMISSIONS.ANALYTICS_VIEW, PERMISSIONS.TENANT_READ],
+      },
+      {
+        label: "AI Assistant",
+        href: "/app/assistant",
+        icon: Bot,
+        requiredPermission: [PERMISSIONS.AI_USE, PERMISSIONS.TENANT_READ],
+      },
+      {
+        label: "Workflows",
+        href: "/app/workflows",
+        icon: Workflow,
+        requiredPermission: [
+          PERMISSIONS.WORKFLOWS_VIEW,
+          PERMISSIONS.WORKFLOWS_MANAGE,
+        ],
+      },
+      {
+        label: "Integrations",
+        href: "/app/integrations",
+        icon: Plug,
+        requiredPermission: [
+          PERMISSIONS.INTEGRATIONS_VIEW,
+          PERMISSIONS.INTEGRATIONS_MANAGE,
+        ],
+      },
+      {
+        label: "Notifications",
+        href: "/app/notifications",
+        icon: Bell,
+        requiredPermission: [
+          PERMISSIONS.NOTIFICATIONS_VIEW,
+          PERMISSIONS.TENANT_READ,
+        ],
+      },
+      {
+        label: "Billing & Plan",
+        href: "/app/billing",
+        icon: CreditCard,
+        requiredPermission: [
+          PERMISSIONS.BILLING_VIEW,
+          PERMISSIONS.BILLING_MANAGE,
+          PERMISSIONS.SETTINGS_MANAGE,
+        ],
+      },
+    ],
+  },
+  {
     title: "Administration",
     items: [
       {
@@ -272,6 +428,8 @@ const PLATFORM_NAV_GROUPS: NavGroup[] = [
     items: [
       { label: "Platform Overview", href: "/platform/dashboard", icon: LayoutDashboard },
       { label: "Companies", href: "/platform/companies", icon: Building2 },
+      { label: "SaaS Plans", href: "/platform/plans", icon: Layers },
+      { label: "Subscriptions", href: "/platform/subscriptions", icon: CreditCard },
       { label: "Platform Users", href: "/platform/users", icon: Users },
       { label: "Platform Audit", href: "/platform/audit-logs", icon: Activity },
     ],
@@ -529,10 +687,22 @@ export function WorkspaceShell({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-72">
-                <DropdownMenuLabel>Notifications</DropdownMenuLabel>
+                <DropdownMenuLabel className="flex items-center justify-between">
+                  <span>Notifications</span>
+                  <Link
+                    href="/app/notifications"
+                    className="text-xs font-normal text-primary hover:underline"
+                  >
+                    Open center
+                  </Link>
+                </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <div className="px-3 py-6 text-center text-xs text-muted-foreground">
-                  You&apos;re all caught up. Workspace alerts will appear here.
+                <div className="px-3 py-5 text-center text-xs text-muted-foreground">
+                  View unread alerts and workspace announcements in the{" "}
+                  <Link href="/app/notifications" className="text-primary hover:underline">
+                    Notifications Center
+                  </Link>
+                  .
                 </div>
               </DropdownMenuContent>
             </DropdownMenu>

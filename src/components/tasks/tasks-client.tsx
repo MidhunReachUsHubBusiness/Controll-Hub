@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { CheckSquare, LayoutGrid, List, Loader2, MessageSquare, Plus } from "lucide-react";
@@ -284,7 +285,9 @@ export function TasksClient({
                 <CardContent className="p-3 pt-1 space-y-2.5">
                   {colTasks.map((task) => (
                     <div key={task.id} className="rounded-lg border border-border bg-background p-3 space-y-2">
-                      <div className="text-xs font-medium text-foreground">{task.title}</div>
+                      <Link href={`/app/tasks/${task.id}`} className="block text-xs font-medium text-foreground hover:text-primary hover:underline">
+                        {task.title}
+                      </Link>
                       <div className="text-[11px] text-muted-foreground">{task.projectName}</div>
                       <div className="flex items-center justify-between gap-1">
                         <Badge variant={task.priority === "urgent" || task.priority === "high" ? "destructive" : "outline"} className="text-[10px]">
