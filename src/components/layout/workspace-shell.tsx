@@ -484,7 +484,7 @@ export function WorkspaceShell({
   }
 
   const sidebarContent = (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-16 items-center justify-between border-b border-border px-4">
         <Link
           href={mode === "platform" ? "/platform/dashboard" : "/app/dashboard"}
@@ -522,7 +522,7 @@ export function WorkspaceShell({
         </button>
       </div>
 
-      <nav className="flex-1 space-y-4 overflow-y-auto p-3" aria-label="Main navigation">
+      <nav className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-3" aria-label="Main navigation">
         {navGroups.map((group) => (
           <div key={group.title} className="space-y-1">
             {!collapsed ? (
@@ -583,11 +583,11 @@ export function WorkspaceShell({
   );
 
   return (
-    <div className="min-h-screen flex bg-background">
+    <div className="flex h-dvh min-w-0 overflow-hidden bg-background">
       {/* Desktop sidebar */}
       <aside
         className={cn(
-          "hidden lg:flex flex-col border-r border-border bg-card transition-all duration-200 shrink-0",
+          "hidden h-dvh shrink-0 flex-col overflow-hidden border-r border-border bg-card transition-all duration-200 lg:flex",
           collapsed ? "w-16" : "w-64"
         )}
       >
@@ -601,15 +601,15 @@ export function WorkspaceShell({
             className="fixed inset-0 bg-slate-950/40"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 flex w-64 flex-col border-r border-border bg-card">
+          <aside className="relative z-10 flex h-full w-64 flex-col overflow-hidden border-r border-border bg-card">
             {sidebarContent}
           </aside>
         </div>
       ) : null}
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top bar */}
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-border bg-card/95 px-4 backdrop-blur-xs sm:px-6">
+        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border bg-card/95 px-4 backdrop-blur-xs sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <Button
               variant="ghost"
@@ -763,7 +763,7 @@ export function WorkspaceShell({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
     </div>
   );
