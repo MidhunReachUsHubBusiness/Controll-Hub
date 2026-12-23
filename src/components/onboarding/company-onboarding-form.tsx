@@ -59,15 +59,12 @@ export function CompanyOnboardingForm({ defaultEmail }: { defaultEmail: string }
     setServerError(null);
     const result = await createCompanyAction(values);
 
-    if (!result.success) {
+    if (result && !result.success) {
       setServerError(result.error ?? "Failed to create company workspace.");
       return;
     }
 
     toast.success("Company workspace created");
-    // Perform a full navigation so the newly-set HttpOnly active tenant cookie
-    // bypasses any stale App Router prefetch cache from before onboarding.
-    window.location.assign("/app/dashboard");
   }
 
   return (

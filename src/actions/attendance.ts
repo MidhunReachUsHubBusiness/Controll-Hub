@@ -332,54 +332,6 @@ export async function createLeaveRequestAction(input: LeaveRequestInput): Promis
   }
 }
 
-export async function createHolidayAction(input: {
-  name: string;
-  holidayDate: string;
-  isOptional: boolean;
-}): Promise<ActionResult> {
-  if (!input.name.trim() || !input.holidayDate) {
-    return { success: false, error: "Holiday name and date are required." };
-  }
-  try {
-    const ctx = await requireTenantPermission([
-      PERMISSIONS.ATTENDANCE_MANAGE,
-      PERMISSIONS.SETTINGS_MANAGE,
-    ]);
-    const supabase = await createClient();
-    const { error } = await supabase.from("company_holidays").insert({
-      tenant_id: ctx.activeTenant.id,
-      name: input.name.trim(),
-      holiday_date: input.holidayDate,
-      is_optional: input.isOptional,
-    });
-    if (error) return { success: false, error: error.message };
-    revalidatePath("/app/holidays");
-    return { success: true };
-  } catch (err) {
-    return { success: false, error: getErrorMessage(err) };
-  }
-}
-
-export async function deleteHolidayAction(id: string): Promise<ActionResult> {
-  try {
-    const ctx = await requireTenantPermission([
-      PERMISSIONS.ATTENDANCE_MANAGE,
-      PERMISSIONS.SETTINGS_MANAGE,
-    ]);
-    const supabase = await createClient();
-    const { error } = await supabase
-      .from("company_holidays")
-      .delete()
-      .eq("id", id)
-      .eq("tenant_id", ctx.activeTenant.id);
-    if (error) return { success: false, error: error.message };
-    revalidatePath("/app/holidays");
-    return { success: true };
-  } catch (err) {
-    return { success: false, error: getErrorMessage(err) };
-  }
-}
-
 export async function decideLeaveRequestAction(
   requestId: string,
   decision: "approved" | "rejected"

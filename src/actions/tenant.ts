@@ -87,10 +87,11 @@ export async function createCompanyAction(
     revalidatePath("/", "layout");
     revalidatePath("/app", "layout");
     revalidatePath("/app/dashboard");
-    return { success: true, data: { tenantId: createdTenantId } };
   } catch (err) {
     return { success: false, error: getErrorMessage(err) };
   }
+
+  redirect("/app/dashboard");
 }
 
 export async function switchActiveTenantAction(tenantId: string): Promise<ActionResult> {
