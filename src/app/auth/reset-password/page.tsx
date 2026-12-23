@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -21,7 +20,6 @@ import {
 } from "@/components/ui/card";
 
 export default function ResetPasswordPage() {
-  const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
 
   const {
@@ -44,18 +42,23 @@ export default function ResetPasswordPage() {
       return;
     }
 
-    const { error } = await supabase.auth.updateUser({
-      password: values.password,
-    });
+    try {
+      const { error } = await supabase.auth.updateUser({
+        password: values.password,
+      });
 
-    if (error) {
-      setServerError(error.message);
-      return;
+      if (error) {
+        setServerError(error.message);
+        return;
+      }
+
+      toast.success("Password updated successfully");
+      // Force a fresh request so Proxy reads the current Supabase session.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign("/app/dashboard");
+    } catch (err) {
+      setServerError(err instanceof Error ? err.message : "Unable to update your password. Please try again.");
     }
-
-    toast.success("Password updated successfully");
-    router.push("/app/dashboard");
-    router.refresh();
   }
 
   return (

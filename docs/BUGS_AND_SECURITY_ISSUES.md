@@ -1,82 +1,40 @@
 # Control Hub — Bugs & Security Issues Register
 
-Every issue listed below was directly observed in source files, SQL migrations, or command outputs during the 2026-12-23 audit.
+**Last Updated:** 2026-12-23 (after Phase 2 fixes & verification)
 
 ---
 
-## Critical Severity
+## Resolved Locally
 
-### BUG-001: Duplicate Exported Server Actions Break Production Build & TypeScript
-- **Severity:** Critical
-- **Files:** `src/actions/attendance.ts` (lines 335–385 & 421–467), `src/actions/projects.ts` (lines 630–675 & 708–757)
-- **Description:** `createHolidayAction` and `deleteHolidayAction` are declared twice in `src/actions/attendance.ts`, and `addTaskChecklistItemAction` and `toggleTaskChecklistItemAction` are declared twice in `src/actions/projects.ts`.
-- **Evidence:** `tsc --noEmit` fails with `TS2323` / `TS2393`, and `next build` (Turbopack) fails with `Error: the name ... is defined multiple times`.
-- **Reproduced:** Yes (`npm run typecheck` and `npm run build`).
-- **Recommended Solution:** Remove the duplicate function definitions in both files, keeping one clean implementation per action.
+### BUG-001: Duplicate Exported Server Actions *(Resolved)*
+- **Files:** [attendance.ts](file:///e:/FILES/Documents/Reach%20Us/Controll-Hub/src/actions/attendance.ts), [projects.ts](file:///e:/FILES/Documents/Reach%20Us/Controll-Hub/src/actions/projects.ts)
+- **Fix:** Removed duplicate `createHolidayAction`, `deleteHolidayAction`, `addTaskChecklistItemAction`, and `toggleTaskChecklistItemAction` declarations. Verified via `npm run typecheck` and `npm run build` (exit `0`).
 
-### BUG-002: Broken Module Import & Wrong Context Shape in Automation and Intelligence Modules
-- **Severity:** Critical
-- **Files:** `src/actions/automation.ts`, `src/actions/intelligence.ts`, `src/app/app/analytics/page.tsx`, `src/app/app/assistant/page.tsx`, `src/app/app/billing/page.tsx`, `src/app/app/integrations/page.tsx`, `src/app/app/notifications/page.tsx`, `src/app/app/workflows/page.tsx`
-- **Description:**
-  1. `src/actions/automation.ts` and `src/actions/intelligence.ts` import `recordAuditLog` from `@/lib/audit`, which does not exist (actual module is `@/lib/audit/logger` exporting `logAuditEvent`).
-  2. Those 2 action files and 6 page files access `context.tenantId`, `context.user.id`, and `context.tenantName`, whereas `ActiveTenantContext` in `src/lib/auth/context.ts` defines `activeTenant.id`, `userId`, `email`, and `activeTenant.name`.
-- **Evidence:** `next build` fails with `Module not found: Can't resolve '@/lib/audit'`, and `tsc --noEmit` reports 44 `TS2339` / `TS2307` errors across these 8 files.
-- **Reproduced:** Yes (`npm run typecheck` and `npm run build`).
-- **Recommended Solution:** Update imports to `logAuditEvent` from `@/lib/audit/logger` (passing `actorEmail: context.email` and `scope: "tenant"`) and replace `context.tenantId` → `context.activeTenant.id`, `context.user.id` → `context.userId`, `context.tenantName` → `context.activeTenant.name`.
+### BUG-002: Broken Audit Imports & `ActiveTenantContext` Mismatches *(Resolved)*
+- **Files:** [automation.ts](file:///e:/FILES/Documents/Reach%20Us/Controll-Hub/src/actions/automation.ts), [intelligence.ts](file:///e:/FILES/Documents/Reach%20Us/Controll-Hub/src/actions/intelligence.ts), and 6 App Router pages (`/app/analytics`, `/app/assistant`, `/app/billing`, `/app/integrations`, `/app/notifications`, `/app/workflows`).
+- **Fix:** Switched to `logAuditEvent` from `@/lib/audit/logger` and corrected references to `context.activeTenant.id`, `context.userId`, and `context.activeTenant.name`.
 
-### DB-001: 27 Database Tables from Migrations `0012`–`0016` Missing on Remote Supabase
-- **Severity:** Critical
-- **Files:** `supabase/migrations/0012_tasks_attendance_leave_complete.sql` through `supabase/migrations/0016_bi_ai_saas_plans.sql`
-- **Description:** Migrations `0012`–`0016` exist in the repository but have not been applied to remote Supabase project `vsuhpriivhvaniuuyefw`.
-- **Evidence:** Live PostgREST probe against `vsuhpriivhvaniuuyefw` returned `PGRST205` (table not found) for all 27 new tables (`task_checklists`, `attendance_corrections`, `company_holidays`, `employee_compensations`, `payroll_runs`, `payslips`, `chart_of_accounts`, `invoices`, `payments`, `expenses`, `dev_repositories`, `dev_sprints`, `dev_deployments`, `support_tickets`, `company_assets`, `knowledge_articles`, `integration_providers`, `tenant_integrations`, `integration_sync_logs`, `workflows`, `workflow_executions`, `notifications`, `announcements`, `subscription_plans`, `tenant_subscriptions`, `ai_conversations`, `ai_messages`).
-- **Reproduced:** Yes (live Node `@supabase/supabase-js` PostgREST check).
-- **Recommended Solution:** Apply migrations `0012`–`0016` to `vsuhpriivhvaniuuyefw` via `supabase db push` or Supabase SQL Editor (in strict numerical order), then re-verify all 65 tables.
+### BUG-003: Undefined `PERMISSIONS.PAYROLL_SELF` & Unguarded `hasPermission` *(Resolved)*
+- **Files:** [workspace-shell.tsx](file:///e:/FILES/Documents/Reach%20Us/Controll-Hub/src/components/layout/workspace-shell.tsx), [enterprise-modules.test.ts](file:///e:/FILES/Documents/Reach%20Us/Controll-Hub/src/tests/enterprise-modules.test.ts), [rbac.ts](file:///e:/FILES/Documents/Reach%20Us/Controll-Hub/src/lib/auth/rbac.ts)
+- **Fix:** Replaced `PERMISSIONS.PAYROLL_SELF` with `PERMISSIONS.PAYROLL_VIEW_SELF` and hardened `hasPermission()` to return `false` on falsy/invalid inputs.
+
+### BUG-004: Wrong Column Names in Analytics & AI Assistant Queries *(Resolved)*
+- **Files:** [analytics/page.tsx](file:///e:/FILES/Documents/Reach%20Us/Controll-Hub/src/app/app/analytics/page.tsx), [intelligence.ts](file:///e:/FILES/Documents/Reach%20Us/Controll-Hub/src/actions/intelligence.ts)
+- **Fix:** Updated queries to match schema columns (`employees.status`, `crm_opportunities.amount`, `invoices.total_amount`, `expenses.amount`) and integer-cents summation (`toCents` / `fromCents`).
+
+### SEC-001: Tenant Self-Activation of Paid Subscription Plans *(Resolved Locally — Pending Remote Migration `0018`)*
+- **Files:** [0018_harden_billing_subscriptions.sql](file:///e:/FILES/Documents/Reach%20Us/Controll-Hub/supabase/migrations/0018_harden_billing_subscriptions.sql), [intelligence.ts](file:///e:/FILES/Documents/Reach%20Us/Controll-Hub/src/actions/intelligence.ts), [intelligence-clients.tsx](file:///e:/FILES/Documents/Reach%20Us/Controll-Hub/src/components/intelligence/intelligence-clients.tsx), [billing/page.tsx](file:///e:/FILES/Documents/Reach%20Us/Controll-Hub/src/app/app/billing/page.tsx), [subscriptions/page.tsx](file:///e:/FILES/Documents/Reach%20Us/Controll-Hub/src/app/platform/subscriptions/page.tsx)
+- **Fix:** Migration `0018` drops `tenant_subs_write`, restricts `tenant_subscriptions` writes to `public.is_platform_admin()`, and introduces `subscription_change_requests` (`pending` requests only from tenants; approval/rejection by Platform Admin). **Note:** `0018` is local only and has **not** been pushed to remote Supabase.
 
 ---
 
-## High Severity
+## Remaining Open Items
 
-### SEC-001: Tenant Can Self-Activate Paid Subscription Plans Without Payment Verification
-- **Severity:** High
-- **Files:** `supabase/migrations/0016_bi_ai_saas_plans.sql` (lines 148–150), `src/actions/intelligence.ts` (`selectTenantPlanAction`)
-- **Description:** The `tenant_subs_write` RLS policy allows any tenant user with `billing.manage` to write directly to `tenant_subscriptions` (including setting `status = 'active'` and switching to `enterprise`), and `selectTenantPlanAction` upserts `status: "active"` directly without payment processor or Platform Admin verification.
-- **Evidence:** Direct code inspection of `0016_bi_ai_saas_plans.sql` and `src/actions/intelligence.ts`.
-- **Reproduced:** Verified by policy/action inspection.
-- **Recommended Solution:** Restrict `tenant_subscriptions` writes in RLS to `public.is_platform_admin()` (or `service_role` webhook handler) and treat tenant-initiated plan changes as pending upgrade requests or Stripe Checkout sessions.
+### ENV-001 (Medium): `SUPABASE_SERVICE_ROLE_KEY` Missing in `.env.local`
+- **Impact:** `inviteUserAction` in [users.ts](file:///e:/FILES/Documents/Reach%20Us/Controll-Hub/src/actions/users.ts) requires `SUPABASE_SERVICE_ROLE_KEY` on the server.
 
-### BUG-003: Undefined Permission Key `PERMISSIONS.PAYROLL_SELF` & Unchecked `hasPermission` Input
-- **Severity:** High
-- **Files:** `src/components/layout/workspace-shell.tsx` (line 258), `src/tests/enterprise-modules.test.ts` (lines 115, 122), `src/lib/auth/rbac.ts` (lines 11–20)
-- **Description:** `src/lib/auth/constants.ts` defines `PAYROLL_VIEW_SELF: "payroll.view_self"`, not `PAYROLL_SELF`. Passing `undefined` inside `requiredPermission` array causes `hasPermission()` to pass `undefined` to `permSet.has(undefined)` or throw `TypeError: Cannot read properties of undefined (reading 'some')` when passed directly.
-- **Evidence:** `vitest run` failed in `src/tests/enterprise-modules.test.ts:122` with `TypeError: Cannot read properties of undefined (reading 'some')`, and `tsc --noEmit` flagged `TS2339` on `workspace-shell.tsx:258` and `enterprise-modules.test.ts`.
-- **Reproduced:** Yes (`npm run test` and `npm run typecheck`).
-- **Recommended Solution:** Replace `PERMISSIONS.PAYROLL_SELF` with `PERMISSIONS.PAYROLL_VIEW_SELF` and guard `if (!required) return false;` in `hasPermission()`.
+### FUNC-001 (Medium): Partial Workflow Event Wiring & External Integrations
+- **Status:** `project.created` now dispatches real workflows via [dispatcher.ts](file:///e:/FILES/Documents/Reach%20Us/Controll-Hub/src/lib/workflows/dispatcher.ts) (supporting `create_notification`, `record_audit`, and `create_task`), while other triggers (`employee.created`, `lead.converted`, `task.overdue`, `leave.requested`, `invoice.overdue`, `deployment.failed`) remain to be wired. Live OAuth 2.0 and Stripe Checkout require external provider credentials.
 
----
-
-## Medium Severity
-
-### ENV-001: `SUPABASE_SERVICE_ROLE_KEY` Missing in `.env.local`
-- **Severity:** Medium
-- **Files:** `.env.local`, `src/actions/users.ts` (`inviteUserAction`), `src/lib/env.ts`
-- **Description:** `.env.local` only contains `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `NEXT_PUBLIC_APP_URL`. `inviteUserAction` calls `createAdminClient()` which requires `SUPABASE_SERVICE_ROLE_KEY`.
-- **Evidence:** Key listing of `.env.local` and inspection of `src/actions/users.ts:92`.
-- **Reproduced:** Verified via `.env.local` key inspection.
-- **Recommended Solution:** Add `SUPABASE_SERVICE_ROLE_KEY` to `.env.local` (never commit) and Vercel server environment variables before testing user invitations.
-
-### FUNC-001: Workflow Engine Only Runs Manual Dry-Run Tests; Event Triggers Not Wired
-- **Severity:** Medium
-- **Files:** `src/actions/automation.ts` (`runWorkflowTestAction`)
-- **Description:** Workflows can be created, toggled, and dry-run tested for `create_notification`, but business mutations (employee creation, lead conversion, project creation, etc.) do not yet dispatch events to the workflow engine, and `create_task` action is not implemented in `runWorkflowTestAction`.
-- **Evidence:** Inspection of `src/actions/automation.ts`.
-- **Recommended Solution:** Add a centralized `dispatchWorkflowEvent()` helper and call it from key server actions after successful DB writes.
-
----
-
-## Low Severity
-
-### CODE-001: ESLint Warnings Across 5 Files
-- **Severity:** Low
-- **Files:** `src/components/crm/lead-detail-client.tsx` (unused `CardDescription`), `src/components/company/company-settings-form.tsx`, `src/components/onboarding/company-onboarding-form.tsx`, `src/components/projects/project-form.tsx`, `src/components/roles/roles-client.tsx` (React Compiler `watch()` memoization warning)
-- **Evidence:** `npm run lint` output (0 errors, 5 warnings).
-- **Recommended Solution:** Remove unused `CardDescription` import in `lead-detail-client.tsx`.
+### CODE-001 (Low): 5 ESLint Warnings
+- Unused `CardDescription` import in `lead-detail-client.tsx` and 4 React Compiler `watch()` memoization warnings from `react-hook-form`.

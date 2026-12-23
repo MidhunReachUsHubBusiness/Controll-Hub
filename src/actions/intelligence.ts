@@ -6,6 +6,7 @@ import { requirePlatformAdmin, requireTenantPermission } from "@/lib/auth/contex
 import { PERMISSIONS } from "@/lib/auth/constants";
 import { createClient } from "@/lib/supabase/server";
 import { logAuditEvent } from "@/lib/audit/logger";
+import { fromCents, toCents } from "@/lib/finance/calculations";
 import type { ActionResult } from "@/actions/tenant";
 
 const aiQuerySchema = z.object({
@@ -57,22 +58,22 @@ export async function askAiAssistantAction(
       { data: opportunities },
       { data: invoices },
     ] = await Promise.all([
-      supabase.from("employees").select("id", { count: "exact", head: true }).eq("tenant_id", context.activeTenant.id).eq("employment_status", "active"),
+      supabase.from("employees").select("id", { count: "exact", head: true }).eq("tenant_id", context.activeTenant.id).eq("status", "active"),
       supabase.from("projects").select("id", { count: "exact", head: true }).eq("tenant_id", context.activeTenant.id).in("status", ["planning", "active"]),
       supabase.from("tasks").select("id", { count: "exact", head: true }).eq("tenant_id", context.activeTenant.id).neq("status", "done"),
       supabase.from("tasks").select("id", { count: "exact", head: true }).eq("tenant_id", context.activeTenant.id).neq("status", "done").lt("due_date", today),
       supabase.from("support_tickets").select("id", { count: "exact", head: true }).eq("tenant_id", context.activeTenant.id).in("status", ["open", "in_progress"]),
-      supabase.from("crm_opportunities").select("expected_revenue, status").eq("tenant_id", context.activeTenant.id),
-      supabase.from("invoices").select("total_cents, status").eq("tenant_id", context.activeTenant.id),
+      supabase.from("crm_opportunities").select("amount, status").eq("tenant_id", context.activeTenant.id),
+      supabase.from("invoices").select("total_amount, status").eq("tenant_id", context.activeTenant.id),
     ]);
 
     const openPipeline = (opportunities ?? [])
       .filter((o) => o.status === "open")
-      .reduce((acc, o) => acc + Number(o.expected_revenue ?? 0), 0);
+      .reduce((acc, o) => acc + Number(o.amount ?? 0), 0);
 
     const unpaidInvoicesCents = (invoices ?? [])
       .filter((inv) => inv.status === "sent" || inv.status === "overdue")
-      .reduce((acc, inv) => acc + Number(inv.total_cents ?? 0), 0);
+      .reduce((acc, inv) => acc + toCents(Number(inv.total_amount ?? 0)), 0);
 
     const qLower = parsed.data.question.toLowerCase();
     const lines: string[] = [
@@ -81,7 +82,7 @@ export async function askAiAssistantAction(
       `• Active / Planning Projects: ${activeProjects ?? 0}`,
       `• Open Tasks: ${pendingTasks ?? 0} (${overdueTasks ?? 0} overdue)`,
       `• Open CRM Pipeline: $${openPipeline.toLocaleString()}`,
-      `• Unpaid / Overdue Invoices: $${(unpaidInvoicesCents / 100).toFixed(2)}`,
+      `• Unpaid / Overdue Invoices: $${fromCents(unpaidInvoicesCents).toFixed(2)}`,
       `• Open Support Tickets: ${openTickets ?? 0}`,
     ];
 
@@ -135,43 +136,124 @@ const selectPlanSchema = z.object({
 
 export async function selectTenantPlanAction(
   values: z.infer<typeof selectPlanSchema>
-): Promise<ActionResult> {
+): Promise<ActionResult<{ requestId: string }>> {
   try {
     const context = await requireTenantPermission([PERMISSIONS.BILLING_MANAGE, PERMISSIONS.SETTINGS_MANAGE]);
     const parsed = selectPlanSchema.safeParse(values);
     if (!parsed.success) return { success: false, error: "Invalid subscription selection" };
 
     const supabase = await createClient();
-    const { error } = await supabase
-      .from("tenant_subscriptions")
-      .upsert(
-        {
-          tenant_id: context.activeTenant.id,
-          plan_id: parsed.data.planId,
-          billing_cycle: parsed.data.billingCycle,
-          status: "active",
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "tenant_id" }
-      );
 
-    if (error) return { success: false, error: error.message };
+    // Prevent duplicate pending requests for the same tenant
+    const { data: existingPending } = await supabase
+      .from("subscription_change_requests")
+      .select("id")
+      .eq("tenant_id", context.activeTenant.id)
+      .eq("status", "pending")
+      .maybeSingle();
+
+    if (existingPending) {
+      return {
+        success: false,
+        error: "A plan change request is already pending platform billing approval.",
+      };
+    }
+
+    const { data, error } = await supabase
+      .from("subscription_change_requests")
+      .insert({
+        tenant_id: context.activeTenant.id,
+        requested_plan_id: parsed.data.planId,
+        billing_cycle: parsed.data.billingCycle,
+        status: "pending",
+        requested_by: context.userId,
+      })
+      .select("id")
+      .single();
+
+    if (error || !data) return { success: false, error: error?.message ?? "Failed to submit plan request" };
 
     await logAuditEvent({
       tenantId: context.activeTenant.id,
       actorUserId: context.userId,
       actorEmail: context.email,
       scope: "tenant",
-      action: "billing.plan_updated",
-      targetType: "tenant_subscription",
-      targetId: parsed.data.planId,
-      metadata: { billingCycle: parsed.data.billingCycle },
+      action: "billing.plan_change_requested",
+      targetType: "subscription_change_request",
+      targetId: data.id,
+      metadata: { planId: parsed.data.planId, billingCycle: parsed.data.billingCycle },
     });
 
     revalidatePath("/app/billing");
+    revalidatePath("/platform/subscriptions");
+    return { success: true, data: { requestId: data.id } };
+  } catch (e) {
+    return { success: false, error: e instanceof Error ? e.message : "Failed to submit plan request" };
+  }
+}
+
+export async function reviewPlanChangeRequestAction(values: {
+  requestId: string;
+  decision: "approved" | "rejected";
+}): Promise<ActionResult> {
+  try {
+    const admin = await requirePlatformAdmin();
+    const supabase = await createClient();
+
+    const { data: reqRow, error: fetchErr } = await supabase
+      .from("subscription_change_requests")
+      .select("id, tenant_id, requested_plan_id, billing_cycle, status")
+      .eq("id", values.requestId)
+      .single();
+
+    if (fetchErr || !reqRow) return { success: false, error: "Plan change request not found." };
+    if (reqRow.status !== "pending") {
+      return { success: false, error: "This plan change request has already been reviewed." };
+    }
+
+    const { error: updErr } = await supabase
+      .from("subscription_change_requests")
+      .update({
+        status: values.decision,
+        reviewed_by: admin.userId,
+        reviewed_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", reqRow.id)
+      .eq("status", "pending");
+
+    if (updErr) return { success: false, error: updErr.message };
+
+    if (values.decision === "approved") {
+      const { error: subErr } = await supabase.from("tenant_subscriptions").upsert(
+        {
+          tenant_id: reqRow.tenant_id,
+          plan_id: reqRow.requested_plan_id,
+          billing_cycle: reqRow.billing_cycle,
+          status: "active",
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "tenant_id" }
+      );
+      if (subErr) return { success: false, error: subErr.message };
+    }
+
+    await logAuditEvent({
+      tenantId: reqRow.tenant_id,
+      actorUserId: admin.userId,
+      actorEmail: admin.email,
+      scope: "platform",
+      action: `billing.plan_change_${values.decision}`,
+      targetType: "subscription_change_request",
+      targetId: reqRow.id,
+      metadata: { planId: reqRow.requested_plan_id, billingCycle: reqRow.billing_cycle },
+    });
+
+    revalidatePath("/platform/subscriptions");
+    revalidatePath("/app/billing");
     return { success: true };
   } catch (e) {
-    return { success: false, error: e instanceof Error ? e.message : "Failed to update plan" };
+    return { success: false, error: e instanceof Error ? e.message : "Failed to review request" };
   }
 }
 

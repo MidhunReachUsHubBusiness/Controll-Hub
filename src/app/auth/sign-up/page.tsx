@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -22,7 +21,6 @@ import {
 } from "@/components/ui/card";
 
 export default function SignUpPage() {
-  const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
   const [needsEmailVerification, setNeedsEmailVerification] = useState(false);
 
@@ -47,31 +45,40 @@ export default function SignUpPage() {
     }
     const origin = window.location.origin;
 
-    const { data, error } = await supabase.auth.signUp({
-      email: values.email,
-      password: values.password,
-      options: {
-        emailRedirectTo: `${origin}/auth/callback?next=/onboarding/company`,
-        data: {
-          full_name: values.fullName,
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email: values.email,
+        password: values.password,
+        options: {
+          emailRedirectTo: `${origin}/auth/callback?next=/onboarding/company`,
+          data: {
+            full_name: values.fullName,
+          },
         },
-      },
-    });
+      });
 
-    if (error) {
-      setServerError(error.message);
-      return;
+      if (error) {
+        setServerError(error.message);
+        return;
+      }
+
+      if (data.session) {
+        try {
+          await supabase.rpc("accept_pending_invitations");
+        } catch {
+          // Continue onboarding even if invitation acceptance needs a retry.
+        }
+        toast.success("Account created");
+        // Force a fresh request so Proxy reads the newly written Supabase session cookie.
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+        window.location.assign("/onboarding/company");
+        return;
+      }
+
+      setNeedsEmailVerification(true);
+    } catch (err) {
+      setServerError(err instanceof Error ? err.message : "Unable to create your account. Please try again.");
     }
-
-    if (data.session) {
-      await supabase.rpc("accept_pending_invitations");
-      toast.success("Account created");
-      router.push("/onboarding/company");
-      router.refresh();
-      return;
-    }
-
-    setNeedsEmailVerification(true);
   }
 
   if (needsEmailVerification) {

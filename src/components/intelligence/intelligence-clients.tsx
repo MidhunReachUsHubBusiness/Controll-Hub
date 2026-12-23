@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import {
   askAiAssistantAction,
   assignTenantSubscriptionAction,
+  reviewPlanChangeRequestAction,
   selectTenantPlanAction,
   upsertSubscriptionPlanAction,
 } from "@/actions/intelligence";
@@ -144,12 +145,14 @@ export function TenantBillingClient({
   activePlanId,
   billingCycle,
   status,
+  pendingPlanId,
   canManage,
 }: {
   plans: PlanRow[];
   activePlanId: string | null;
   billingCycle: string;
   status: string;
+  pendingPlanId?: string | null;
   canManage: boolean;
 }) {
   const router = useRouter();
@@ -163,19 +166,22 @@ export function TenantBillingClient({
     const res = await selectTenantPlanAction({ planId, billingCycle: cycle });
     setBusyId(null);
     if (!res.success) {
-      toast.error(res.error ?? "Could not update subscription");
+      toast.error(res.error ?? "Could not submit plan change request");
       return;
     }
-    toast.success("Workspace subscription plan updated");
+    toast.success("Plan change request submitted for platform billing approval");
     router.refresh();
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-sm">
           <span className="text-muted-foreground">Status:</span>
           <Badge>{status}</Badge>
+          {pendingPlanId ? (
+            <Badge variant="secondary">Upgrade / Change Request Pending Approval</Badge>
+          ) : null}
         </div>
         <div className="flex gap-1 rounded-md border border-border p-1">
           <Button
@@ -228,10 +234,16 @@ export function TenantBillingClient({
                   <Button
                     className="w-full"
                     variant={isCurrent ? "outline" : "default"}
-                    disabled={isCurrent || busyId === plan.id}
+                    disabled={isCurrent || Boolean(pendingPlanId) || busyId === plan.id}
                     onClick={() => handleSelect(plan.id)}
                   >
-                    {isCurrent ? "Active Plan" : busyId === plan.id ? "Updating..." : "Select Plan"}
+                    {isCurrent
+                      ? "Active Plan"
+                      : pendingPlanId === plan.id
+                        ? "Request Pending"
+                        : busyId === plan.id
+                          ? "Submitting..."
+                          : "Request Plan Change"}
                   </Button>
                 ) : null}
               </CardContent>
@@ -357,15 +369,37 @@ interface TenantSubRow {
   status: string;
 }
 
+interface PendingPlanRequestRow {
+  id: string;
+  tenantName: string;
+  planName: string;
+  billingCycle: string;
+  createdAt: string;
+}
+
 export function PlatformSubscriptionsClient({
   rows,
   plans,
+  pendingRequests = [],
 }: {
   rows: TenantSubRow[];
   plans: { id: string; name: string }[];
+  pendingRequests?: PendingPlanRequestRow[];
 }) {
   const router = useRouter();
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  async function handleReview(requestId: string, decision: "approved" | "rejected") {
+    setBusyId(requestId);
+    const res = await reviewPlanChangeRequestAction({ requestId, decision });
+    setBusyId(null);
+    if (!res.success) {
+      toast.error(res.error ?? "Failed to review request");
+      return;
+    }
+    toast.success(`Plan change request ${decision}`);
+    router.refresh();
+  }
 
   async function handleAssign(
     tenantId: string,
@@ -384,7 +418,49 @@ export function PlatformSubscriptionsClient({
   }
 
   return (
-    <Card>
+    <div className="space-y-6">
+      {pendingRequests.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Pending Plan Change Requests</CardTitle>
+            <CardDescription>
+              Approve or reject tenant-submitted subscription tier requests.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="divide-y divide-border">
+            {pendingRequests.map((req) => (
+              <div key={req.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div>
+                  <p className="text-sm font-medium">{req.tenantName}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Requested: {req.planName} ({req.billingCycle}) •{" "}
+                    {new Date(req.createdAt).toLocaleDateString()}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    disabled={busyId === req.id}
+                    onClick={() => handleReview(req.id, "approved")}
+                  >
+                    Approve
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busyId === req.id}
+                    onClick={() => handleReview(req.id, "rejected")}
+                  >
+                    Reject
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <CreditCard className="h-4 w-4 text-primary" /> Tenant Subscriptions
@@ -424,5 +500,6 @@ export function PlatformSubscriptionsClient({
         </div>
       </CardContent>
     </Card>
+    </div>
   );
 }

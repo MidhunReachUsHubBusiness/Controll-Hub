@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { logAuditEvent } from "@/lib/audit/logger";
 import type { ActionResult } from "@/actions/tenant";
 import { redactIntegrationConfig, verifyProviderConfiguration } from "@/lib/integrations/adapter";
-import { evaluateWorkflowCondition } from "@/lib/workflows/engine";
+import { executeWorkflowRule } from "@/lib/workflows/dispatcher";
 
 const configureIntegrationSchema = z.object({
   providerKey: z.string().min(2).max(60),
@@ -214,37 +214,26 @@ export async function runWorkflowTestAction(workflowId: string): Promise<ActionR
       amount: 1000,
     };
 
-    const matched = evaluateWorkflowCondition(
-      {
-        field: wf.condition_field,
-        operator: wf.condition_operator,
-        value: wf.condition_value,
+    const result = await executeWorkflowRule({
+      tenantId: context.activeTenant.id,
+      actorUserId: context.userId,
+      actorEmail: context.email,
+      workflow: {
+        id: wf.id,
+        name: wf.name,
+        trigger_event: wf.trigger_event,
+        condition_field: wf.condition_field,
+        condition_operator: wf.condition_operator,
+        condition_value: wf.condition_value,
+        action_type: wf.action_type,
+        action_config: (wf.action_config as Record<string, unknown> | null) ?? null,
       },
-      samplePayload
-    );
-
-    if (matched && wf.action_type === "create_notification") {
-      await supabase.from("notifications").insert({
-        tenant_id: context.activeTenant.id,
-        user_id: context.userId,
-        title: (wf.action_config as { title?: string } | null)?.title || `Workflow: ${wf.name}`,
-        body: `Executed dry-run test for trigger ${wf.trigger_event}.`,
-        category: "workflow",
-        link_href: "/app/workflows",
-      });
-    }
-
-    await supabase.from("workflow_executions").insert({
-      tenant_id: context.activeTenant.id,
-      workflow_id: wf.id,
-      status: matched ? "success" : "skipped",
-      trigger_payload: samplePayload,
-      result_summary: matched ? `Condition matched; executed ${wf.action_type}` : "Condition did not match sample payload",
+      payload: samplePayload,
     });
 
     revalidatePath("/app/workflows");
     revalidatePath("/app/notifications");
-    return { success: true, data: { matched } };
+    return { success: true, data: { matched: result.matched } };
   } catch (e) {
     return { success: false, error: e instanceof Error ? e.message : "Action failed" };
   }

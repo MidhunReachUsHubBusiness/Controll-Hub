@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { PERMISSIONS } from "@/lib/auth/constants";
 import { hasPermission } from "@/lib/auth/rbac";
@@ -120,5 +122,21 @@ describe("Enterprise RBAC permission isolation", () => {
     expect(hasPermission(employeePerms, PERMISSIONS.INTEGRATIONS_MANAGE)).toBe(false);
     expect(hasPermission(employeePerms, PERMISSIONS.WORKFLOWS_MANAGE)).toBe(false);
     expect(hasPermission(employeePerms, PERMISSIONS.PAYROLL_VIEW_SELF)).toBe(true);
+    expect(hasPermission(employeePerms, undefined as unknown as string)).toBe(false);
+  });
+
+  it("hardens billing RLS in 0018 so tenants cannot self-activate paid subscriptions", () => {
+    const sqlPath = path.join(
+      process.cwd(),
+      "supabase",
+      "migrations",
+      "0018_harden_billing_subscriptions.sql"
+    );
+    const sql = fs.readFileSync(sqlPath, "utf8");
+    expect(sql).toContain("DROP POLICY IF EXISTS tenant_subs_write ON public.tenant_subscriptions");
+    expect(sql).toContain("CREATE POLICY tenant_subs_platform_admin_write");
+    expect(sql).toContain("USING (public.is_platform_admin())");
+    expect(sql).toContain("AND status = 'pending'");
+    expect(sql).toContain("AND requested_by = auth.uid()");
   });
 });

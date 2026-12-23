@@ -6,6 +6,7 @@ import { requireTenantPermission } from "@/lib/auth/context";
 import { PERMISSIONS } from "@/lib/auth/constants";
 import { hasPermission } from "@/lib/auth/rbac";
 import { logAuditEvent } from "@/lib/audit/logger";
+import { dispatchWorkflowEvent } from "@/lib/workflows/dispatcher";
 import {
   milestoneSchema,
   projectSchema,
@@ -125,6 +126,19 @@ export async function createProjectAction(
         projectNumber: parsed.data.projectNumber,
         name: parsed.data.name,
         customerId,
+      },
+    });
+
+    await dispatchWorkflowEvent({
+      tenantId,
+      actorUserId: ctx.userId,
+      actorEmail: ctx.email,
+      event: "project.created",
+      payload: {
+        projectId: data.id,
+        projectNumber: parsed.data.projectNumber,
+        name: parsed.data.name,
+        priority: parsed.data.priority,
       },
     });
 

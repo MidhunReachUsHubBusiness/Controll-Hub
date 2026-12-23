@@ -1,8 +1,8 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -22,11 +22,14 @@ import {
 } from "@/components/ui/card";
 
 function SignInForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTo = searchParams.get("redirectTo") ?? "/app/dashboard";
   const callbackError = searchParams.get("error");
-
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
   const [serverError, setServerError] = useState<string | null>(
     callbackError === "auth_callback_failed"
       ? "Authentication verification failed or expired. Please sign in again."
@@ -54,26 +57,35 @@ function SignInForm() {
       );
       return;
     }
-    const { error } = await supabase.auth.signInWithPassword({
-      email: values.email,
-      password: values.password,
-    });
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: values.email,
+        password: values.password,
+      });
 
-    if (error) {
-      setServerError(error.message);
-      return;
+      if (error) {
+        setServerError(error.message);
+        return;
+      }
+
+      // Profile recovery & invitation acceptance must not prevent a valid login from completing.
+      try {
+        await supabase.rpc("ensure_current_user_profile");
+        await supabase.rpc("accept_pending_invitations");
+      } catch {
+        // The user can still continue; pending invitations can be retried later.
+      }
+
+      toast.success("Signed in successfully");
+      const safeTarget =
+        redirectTo.startsWith("/") && !redirectTo.startsWith("//")
+          ? redirectTo
+          : "/app/dashboard";
+      // Force a fresh request so the newly written Supabase session cookie is read by Proxy.
+      window.location.assign(safeTarget);
+    } catch (err) {
+      setServerError(err instanceof Error ? err.message : "Unable to sign in. Please try again.");
     }
-
-    // Accept any pending workspace invitations matching the authenticated email
-    await supabase.rpc("accept_pending_invitations");
-
-    toast.success("Signed in successfully");
-    const safeTarget =
-      redirectTo.startsWith("/") && !redirectTo.startsWith("//")
-        ? redirectTo
-        : "/app/dashboard";
-    router.push(safeTarget);
-    router.refresh();
   }
 
   return (
@@ -84,7 +96,13 @@ function SignInForm() {
           Enter your work email and password to access ControlHub.
         </CardDescription>
       </CardHeader>
-      <form onSubmit={handleSubmit(onSubmit)} noValidate>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void handleSubmit(onSubmit)(e);
+        }}
+        noValidate
+      >
         <CardContent className="space-y-4">
           {serverError ? (
             <div
@@ -132,7 +150,7 @@ function SignInForm() {
           </div>
         </CardContent>
         <CardFooter className="flex flex-col gap-3">
-          <Button type="submit" className="w-full" disabled={isSubmitting}>
+          <Button type="submit" className="w-full" disabled={!mounted || isSubmitting}>
             {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             Sign in
           </Button>
