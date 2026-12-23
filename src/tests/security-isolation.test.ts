@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { sanitizeAuditMetadata } from "@/lib/audit/logger";
-import { getServerAdminEnv } from "@/lib/env";
+import { getPublicEnv, getServerAdminEnv } from "@/lib/env";
 
 function collectTsFiles(dir: string): string[] {
   const results: string[] = [];
@@ -48,6 +48,21 @@ describe("Security boundaries", () => {
       } else {
         (globalThis as { window?: unknown }).window = originalWindow;
       }
+    }
+  });
+
+  it("validates NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", () => {
+    const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const prevKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_test_key";
+    try {
+      const env = getPublicEnv();
+      expect(env.NEXT_PUBLIC_SUPABASE_URL).toBe("https://example.supabase.co");
+      expect(env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY).toBe("sb_publishable_test_key");
+    } finally {
+      process.env.NEXT_PUBLIC_SUPABASE_URL = prevUrl;
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = prevKey;
     }
   });
 

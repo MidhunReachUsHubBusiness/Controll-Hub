@@ -30,6 +30,8 @@ function SignInForm() {
   const [serverError, setServerError] = useState<string | null>(
     callbackError === "auth_callback_failed"
       ? "Authentication verification failed or expired. Please sign in again."
+      : callbackError === "supabase_not_configured"
+      ? "Supabase is not configured yet. Create .env.local with NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, then restart npm run dev."
       : null
   );
 

@@ -69,7 +69,7 @@ cp .env.example .env.local
 
 Required variables:
 - `NEXT_PUBLIC_SUPABASE_URL`: Your Supabase Project URL (`https://<project-ref>.supabase.co`)
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY`: Your Supabase anon / publishable key
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: Your Supabase publishable key
 - `NEXT_PUBLIC_APP_URL`: Application base URL (e.g. `http://localhost:3000`)
 - `SUPABASE_SERVICE_ROLE_KEY`: Server-only service-role key (used strictly on the server for `auth.admin.inviteUserByEmail`)
 
@@ -132,7 +132,7 @@ To verify PostgreSQL RLS isolation directly against your migrated database, exec
 ## Deployment Guidance
 
 1. Deploy to Vercel or any Node.js hosting supporting Next.js 16.
-2. Configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_APP_URL`, and `SUPABASE_SERVICE_ROLE_KEY` in your host's encrypted environment settings.
+2. Configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_APP_URL`, and `SUPABASE_SERVICE_ROLE_KEY` in your host's encrypted environment settings.
 3. Ensure `NODE_ENV=production` so session and active-tenant cookies are set with `Secure`.
 4. Configure custom SMTP in Supabase Auth for reliable production invitation and password-reset email delivery.
 
