@@ -27,6 +27,60 @@ export function formatDate(dateString: string | null | undefined, includeTime = 
   }).format(date);
 }
 
+export function formatInTimeZone(
+  isoString: string | null | undefined,
+  timeZone = "UTC",
+  includeDate = false
+): string {
+  if (!isoString) return "—";
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return "—";
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      ...(includeDate ? { year: "numeric", month: "short", day: "numeric" } : {}),
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(date);
+  } catch {
+    return formatDate(isoString, true);
+  }
+}
+
+export function getWorkDateInTimeZone(timeZone = "UTC", now = new Date()): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(now);
+    const y = parts.find((p) => p.type === "year")?.value;
+    const m = parts.find((p) => p.type === "month")?.value;
+    const d = parts.find((p) => p.type === "day")?.value;
+    if (y && m && d) return `${y}-${m}-${d}`;
+  } catch {
+    // Fallback to UTC
+  }
+  return now.toISOString().slice(0, 10);
+}
+
+export function formatMinutes(totalMinutes: number | null | undefined): string {
+  const mins = Math.max(0, Math.round(totalMinutes ?? 0));
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${h}h ${m.toString().padStart(2, "0")}m`;
+}
+
+export function formatCurrency(amount: number | null | undefined, currency = "USD"): string {
+  const val = Number(amount ?? 0);
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency,
+    maximumFractionDigits: 0,
+  }).format(Number.isFinite(val) ? val : 0);
+}
+
 export function getInitials(nameOrEmail: string | null | undefined): string {
   if (!nameOrEmail) return "U";
   const cleaned = nameOrEmail.trim();

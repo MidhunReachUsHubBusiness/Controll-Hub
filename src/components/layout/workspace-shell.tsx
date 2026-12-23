@@ -6,11 +6,19 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   Bell,
+  Briefcase,
   Building2,
+  CalendarClock,
+  CalendarOff,
   Check,
+  CheckSquare,
   ChevronDown,
   ChevronRight,
+  Clock,
+  Contact,
   FolderKanban,
+  Handshake,
+  IdCard,
   Layers,
   LayoutDashboard,
   LogOut,
@@ -21,6 +29,8 @@ import {
   Settings,
   Shield,
   ShieldAlert,
+  TrendingUp,
+  UserCheck,
   Users,
   X,
 } from "lucide-react";
@@ -60,51 +70,172 @@ interface WorkspaceShellProps {
   children: React.ReactNode;
 }
 
-const TENANT_NAV_ITEMS: NavItem[] = [
-  { label: "Dashboard", href: "/app/dashboard", icon: LayoutDashboard },
+interface NavGroup {
+  title: string;
+  items: NavItem[];
+}
+
+const TENANT_NAV_GROUPS: NavGroup[] = [
   {
-    label: "Users & Access",
-    href: "/app/users",
-    icon: Users,
-    requiredPermission: [PERMISSIONS.USERS_READ, PERMISSIONS.USERS_MANAGE],
+    title: "Overview",
+    items: [{ label: "Dashboard", href: "/app/dashboard", icon: LayoutDashboard }],
   },
   {
-    label: "Departments",
-    href: "/app/departments",
-    icon: FolderKanban,
-    requiredPermission: [PERMISSIONS.DEPARTMENTS_READ, PERMISSIONS.DEPARTMENTS_MANAGE],
+    title: "People",
+    items: [
+      {
+        label: "Employees",
+        href: "/app/employees",
+        icon: IdCard,
+        requiredPermission: [
+          PERMISSIONS.EMPLOYEES_VIEW,
+          PERMISSIONS.EMPLOYEES_READ,
+          PERMISSIONS.EMPLOYEES_MANAGE,
+          PERMISSIONS.EMPLOYEES_VIEW_SELF,
+          PERMISSIONS.EMPLOYEES_UPDATE_OWN_PROFILE,
+        ],
+      },
+      {
+        label: "Departments",
+        href: "/app/departments",
+        icon: FolderKanban,
+        requiredPermission: [PERMISSIONS.DEPARTMENTS_READ, PERMISSIONS.DEPARTMENTS_MANAGE],
+      },
+      {
+        label: "Attendance",
+        href: "/app/attendance",
+        icon: CalendarClock,
+        requiredPermission: [
+          PERMISSIONS.ATTENDANCE_READ,
+          PERMISSIONS.ATTENDANCE_MANAGE,
+          PERMISSIONS.ATTENDANCE_SELF,
+        ],
+      },
+      {
+        label: "Leave",
+        href: "/app/leave",
+        icon: CalendarOff,
+        requiredPermission: [
+          PERMISSIONS.LEAVE_READ,
+          PERMISSIONS.LEAVE_APPROVE,
+          PERMISSIONS.LEAVE_SELF,
+        ],
+      },
+    ],
   },
   {
-    label: "Roles & Permissions",
-    href: "/app/roles",
-    icon: Shield,
-    requiredPermission: [PERMISSIONS.ROLES_READ, PERMISSIONS.ROLES_MANAGE],
+    title: "CRM",
+    items: [
+      {
+        label: "CRM Overview",
+        href: "/app/crm",
+        icon: TrendingUp,
+        requiredPermission: [PERMISSIONS.CRM_READ, PERMISSIONS.CRM_MANAGE],
+      },
+      {
+        label: "Leads",
+        href: "/app/crm/leads",
+        icon: UserCheck,
+        requiredPermission: [PERMISSIONS.CRM_READ, PERMISSIONS.CRM_MANAGE],
+      },
+      {
+        label: "Customers",
+        href: "/app/crm/customers",
+        icon: Building2,
+        requiredPermission: [PERMISSIONS.CRM_READ, PERMISSIONS.CRM_MANAGE],
+      },
+      {
+        label: "Contacts",
+        href: "/app/crm/contacts",
+        icon: Contact,
+        requiredPermission: [PERMISSIONS.CRM_READ, PERMISSIONS.CRM_MANAGE],
+      },
+      {
+        label: "Opportunities",
+        href: "/app/crm/opportunities",
+        icon: Handshake,
+        requiredPermission: [PERMISSIONS.CRM_READ, PERMISSIONS.CRM_MANAGE],
+      },
+    ],
   },
   {
-    label: "Audit Logs",
-    href: "/app/audit-logs",
-    icon: Activity,
-    requiredPermission: PERMISSIONS.AUDIT_READ,
+    title: "Work Management",
+    items: [
+      {
+        label: "Projects",
+        href: "/app/projects",
+        icon: Briefcase,
+        requiredPermission: [PERMISSIONS.PROJECTS_READ, PERMISSIONS.PROJECTS_MANAGE],
+      },
+      {
+        label: "Tasks",
+        href: "/app/tasks",
+        icon: CheckSquare,
+        requiredPermission: [
+          PERMISSIONS.TASKS_READ,
+          PERMISSIONS.TASKS_MANAGE,
+          PERMISSIONS.TASKS_VIEW_SELF,
+        ],
+      },
+      {
+        label: "Timesheets",
+        href: "/app/timesheets",
+        icon: Clock,
+        requiredPermission: [
+          PERMISSIONS.TIMESHEETS_READ,
+          PERMISSIONS.TIMESHEETS_MANAGE,
+          PERMISSIONS.TIMESHEETS_SELF,
+        ],
+      },
+    ],
   },
   {
-    label: "Company Profile",
-    href: "/app/company/profile",
-    icon: Building2,
-    requiredPermission: PERMISSIONS.TENANT_READ,
-  },
-  {
-    label: "Settings",
-    href: "/app/company/settings",
-    icon: Settings,
-    requiredPermission: PERMISSIONS.SETTINGS_MANAGE,
+    title: "Administration",
+    items: [
+      {
+        label: "Users & Access",
+        href: "/app/users",
+        icon: Users,
+        requiredPermission: [PERMISSIONS.USERS_READ, PERMISSIONS.USERS_MANAGE],
+      },
+      {
+        label: "Roles & Permissions",
+        href: "/app/roles",
+        icon: Shield,
+        requiredPermission: [PERMISSIONS.ROLES_READ, PERMISSIONS.ROLES_MANAGE],
+      },
+      {
+        label: "Audit Logs",
+        href: "/app/audit-logs",
+        icon: Activity,
+        requiredPermission: PERMISSIONS.AUDIT_READ,
+      },
+      {
+        label: "Company Profile",
+        href: "/app/company/profile",
+        icon: Building2,
+        requiredPermission: PERMISSIONS.TENANT_READ,
+      },
+      {
+        label: "Settings",
+        href: "/app/company/settings",
+        icon: Settings,
+        requiredPermission: PERMISSIONS.SETTINGS_MANAGE,
+      },
+    ],
   },
 ];
 
-const PLATFORM_NAV_ITEMS: NavItem[] = [
-  { label: "Platform Overview", href: "/platform/dashboard", icon: LayoutDashboard },
-  { label: "Companies", href: "/platform/companies", icon: Building2 },
-  { label: "Platform Users", href: "/platform/users", icon: Users },
-  { label: "Platform Audit", href: "/platform/audit-logs", icon: Activity },
+const PLATFORM_NAV_GROUPS: NavGroup[] = [
+  {
+    title: "Platform",
+    items: [
+      { label: "Platform Overview", href: "/platform/dashboard", icon: LayoutDashboard },
+      { label: "Companies", href: "/platform/companies", icon: Building2 },
+      { label: "Platform Users", href: "/platform/users", icon: Users },
+      { label: "Platform Audit", href: "/platform/audit-logs", icon: Activity },
+    ],
+  },
 ];
 
 export function WorkspaceShell({
@@ -123,12 +254,16 @@ export function WorkspaceShell({
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const navItems =
+  const navGroups = (
     mode === "platform"
-      ? PLATFORM_NAV_ITEMS
-      : TENANT_NAV_ITEMS.filter(
-          (item) => !item.requiredPermission || hasPermission(permissions, item.requiredPermission)
-        );
+      ? PLATFORM_NAV_GROUPS
+      : TENANT_NAV_GROUPS.map((group) => ({
+          ...group,
+          items: group.items.filter(
+            (item) => !item.requiredPermission || hasPermission(permissions, item.requiredPermission)
+          ),
+        }))
+  ).filter((g) => g.items.length > 0);
 
   const breadcrumbs = pathname
     .split("/")
@@ -189,34 +324,44 @@ export function WorkspaceShell({
         </button>
       </div>
 
-      <nav className="flex-1 space-y-1 overflow-y-auto p-3" aria-label="Main navigation">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const isActive =
-            pathname === item.href ||
-            (item.href !== "/app/dashboard" &&
-              item.href !== "/platform/dashboard" &&
-              pathname.startsWith(item.href));
+      <nav className="flex-1 space-y-4 overflow-y-auto p-3" aria-label="Main navigation">
+        {navGroups.map((group) => (
+          <div key={group.title} className="space-y-1">
+            {!collapsed ? (
+              <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+                {group.title}
+              </div>
+            ) : null}
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              const isExactOnly =
+                item.href === "/app/dashboard" ||
+                item.href === "/platform/dashboard" ||
+                item.href === "/app/crm";
+              const isActive =
+                pathname === item.href || (!isExactOnly && pathname.startsWith(item.href));
 
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={() => setMobileOpen(false)}
-              className={cn(
-                "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                isActive
-                  ? "bg-primary/10 text-primary"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                collapsed && "justify-center px-2"
-              )}
-              title={collapsed ? item.label : undefined}
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              {!collapsed ? <span className="truncate">{item.label}</span> : null}
-            </Link>
-          );
-        })}
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                    isActive
+                      ? "bg-primary/10 text-primary"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    collapsed && "justify-center px-2"
+                  )}
+                  title={collapsed ? item.label : undefined}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  {!collapsed ? <span className="truncate">{item.label}</span> : null}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
       </nav>
 
       {isPlatformAdmin ? (
