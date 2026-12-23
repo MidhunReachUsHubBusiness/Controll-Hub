@@ -1,27 +1,27 @@
-# Control Hub — Feature Completion Matrix
+# Control Hub Feature Completion Matrix
 
-Classification Legend:
-- **Not Started** | **In Progress** | **Implemented** | **Locally Tested** | **Remote Database Verified** | **Production Verified** | **Blocked**
+This matrix reflects the repository state and local checks run on 2026-12-23. “Implemented” means code exists; it does not mean every role and user journey has been verified against the hosted Supabase project.
 
-| Module | Feature / Capability | Status | Evidence / Blocker |
+| Area | Code status | Local evidence | Remaining verification |
 |---|---|---|---|
-| **Auth & Sessions** | Sign-up, Sign-in, Password Reset, SSR `proxy.ts` | **Remote Database Verified** | `0001`–`0003` live on `vsuhpriivhvaniuuyefw`; SSR `cookies()` verified |
-| **Auth & Invitations** | User Invitations (`inviteUserAction`) | **Blocked** | Requires `SUPABASE_SERVICE_ROLE_KEY` in `.env.local` / Vercel |
-| **Multi-Tenancy & RBAC** | Tenants, Switcher, Roles, Permissions, Audit Logs | **Remote Database Verified** | Live on `vsuhpriivhvaniuuyefw`; `rbac.test.ts` & `security-isolation.test.ts` pass |
-| **Platform Admin** | Platform Dashboard, Companies, Users, Audit | **Remote Database Verified** | Server-guarded by `requirePlatformAdmin()`, tables live |
-| **Employees & HR** | Directory, Profiles, Hierarchy, Self-Service | **Remote Database Verified** | `0004`/`0008` live; `employees-phase2-1.test.ts` passes |
-| **Departments** | Department CRUD & Manager Assignment | **Remote Database Verified** | Live on `vsuhpriivhvaniuuyefw` |
-| **CRM & Sales** | Leads, Customers, Contacts, Pipeline, Conversion, Reports | **Remote Database Verified** | `0005`/`0009`/`0011` live; `crm-phase2-2.test.ts` passes |
-| **Projects** | Projects, Members, Milestones, CRM Linking, Reports | **Remote Database Verified** | `0006`/`0010` live; `projects-phase2-3.test.ts` passes |
-| **Tasks** | Kanban/List, Assignees, Comments, Checklists | **Blocked** | Build fails (duplicate actions in `projects.ts`); `task_checklists` missing on remote DB (`0012`) |
-| **Attendance & Leave** | Check-in/out, Timesheets, Leave Requests, Holidays | **Blocked** | Build fails (duplicate actions in `attendance.ts`); `0012` missing on remote DB |
-| **Payroll** | Compensation, Payroll Runs, Payslips (cents math) | **Implemented** | Code & unit math tests pass, but `0013` not on remote DB and `PAYROLL_SELF` bug in sidebar |
-| **Finance & Accounting** | Chart of Accounts, Invoices, Expenses | **Implemented** | Code & unit math tests pass, but `0013` not on remote DB |
-| **Software Dev & DevOps** | Repositories, Sprints, Deployments | **Implemented** | Code implemented, `0014` not on remote DB |
-| **Support, Assets & Docs** | Support Tickets, Assets, Knowledge Base | **Implemented** | Code implemented, `0014` not on remote DB |
-| **Integrations Hub** | Provider Catalog, Config Redaction, Sync Logs | **Blocked** | `automation.ts` & `/app/integrations` fail typecheck/build; `0015` not on remote DB; no live OAuth |
-| **Workflow Automation** | Declarative Rules & Dry-Run Execution | **Blocked** | `automation.ts` & `/app/workflows` fail typecheck/build; `0015` not on remote DB; event triggers not wired |
-| **Notifications** | Personal Notifications & Announcements | **Blocked** | `automation.ts` & `/app/notifications` fail typecheck/build; `0015` not on remote DB |
-| **Executive BI & AI** | Cross-Module Analytics & Grounded AI Assistant | **Blocked** | `intelligence.ts`, `/app/analytics`, `/app/assistant` fail typecheck/build; `0016` not on remote DB |
-| **SaaS Plans & Billing** | Tenant Billing UI & Platform Plans/Subscriptions | **Blocked** | `intelligence.ts`, `/app/billing` fail typecheck/build; `0016` not on remote DB; RLS self-activation risk |
-| **Deployment Readiness** | Health Endpoint `/api/health`, Production Build | **Blocked** | `npm run build` fails with 6 Turbopack errors |
+| Authentication and sessions | Implemented | Auth pages and server session context; typecheck and build | Exercise sign-up, email confirmation, sign-in, reset, expired session, and transient Supabase failure in a browser |
+| Tenant onboarding and switching | Implemented | Tenant context, membership and tenant selection; typecheck and tests | Verify new-company onboarding and multiple-company switching against the hosted database |
+| Tenant roles and permissions | Implemented | Seven system roles, permission checks in pages/actions, RBAC tests | Verify allow/deny behavior for each role in a real UI session; do not infer full coverage from owner-only access |
+| Employees, departments, attendance, leave, timesheets, holidays | Implemented | Server actions, app routes and unit tests | Run role-specific CRUD and self-service flows with representative records |
+| CRM | Implemented | Leads, customers, contacts, opportunities, pipeline and reports routes/actions | Verify conversion, assignment and record visibility under restricted roles |
+| Projects and tasks | Implemented | Project/task routes and actions; tests pass | Verify member assignment, milestones, comments, checklists and cross-tenant isolation in the hosted DB |
+| Payroll and finance | Implemented | Payroll and finance modules; monetary calculation tests pass | Verify database policies, approval workflows and financial reports with non-production data |
+| Dev, DevOps, support, assets and knowledge | Implemented | Routes and server actions present | Complete feature-specific UI and role checks; external integrations may require provider credentials |
+| Integrations | Implemented (provider metadata/configuration) | Integration routes and actions | Live OAuth/provider synchronization requires configured credentials and provider-side setup |
+| Workflow automation and notifications | Implemented with partial event wiring | Workflow engine and dispatcher; project, employee and lead-conversion events are wired | Other declared trigger types still need producers. Execution status/error handling was corrected in this audit; verify against Supabase |
+| Analytics and AI assistant | Implemented | Routes/actions and build/typecheck | Verify data scope, empty states and configured AI provider behavior in the hosted environment |
+| Billing and plans | Implemented, with remote migration dependency | Billing routes/actions and migration tracker | Apply/verify pending `0020` on the intended remote project before relying on the hardened approval flow |
+
+## Local checks
+
+- `npm run typecheck`: passed after the latest audit fixes.
+- `npm run test`: 35 tests passed after the latest audit fixes.
+- `npm run lint`: 0 errors and 5 warnings after the latest audit fixes.
+- `npm run build`: compilation, type validation and route generation completed after the latest audit fixes. The command shell remained open after printing all routes and was interrupted; clean process exit was not verified.
+
+These checks do not substitute for browser-based role testing or remote database verification. See `PROJECT_COMPLETION_STATUS.md` and `PRODUCTION_READINESS_REPORT.md` for database and deployment dependencies.

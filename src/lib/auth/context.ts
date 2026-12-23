@@ -45,11 +45,20 @@ export async function getAuthSession(): Promise<AuthSession | null> {
     error,
   } = await supabase.auth.getUser();
 
-  if (error || !user) {
+  // Missing/expired credentials mean the visitor is signed out. Other auth
+  // failures (for example a network or Supabase outage) must not masquerade
+  // as an ordinary signed-out session.
+  if (error) {
+    if (error.status === 400 || error.status === 401 || error.name === "AuthSessionMissingError") {
+      return null;
+    }
+    throw new Error(`Could not verify the current session: ${error.message}`);
+  }
+  if (!user) {
     return null;
   }
 
-  const [{ data: profile }, { data: platformAdmin }] = await Promise.all([
+  const [profileResult, platformAdminResult] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
     supabase
       .from("platform_admins")
@@ -58,12 +67,18 @@ export async function getAuthSession(): Promise<AuthSession | null> {
       .eq("is_active", true)
       .maybeSingle(),
   ]);
+  if (profileResult.error) {
+    throw new Error(`Could not load your profile: ${profileResult.error.message}`);
+  }
+  if (platformAdminResult.error) {
+    throw new Error(`Could not verify platform access: ${platformAdminResult.error.message}`);
+  }
 
-  let resolvedRow = profile as Profile | null;
+  let resolvedRow = profileResult.data as Profile | null;
 
   if (!resolvedRow) {
     // Recover missing profile row idempotently for existing auth users
-    const { data: ensuredProfile } = await supabase.rpc("ensure_current_user_profile");
+    const { data: ensuredProfile, error: ensureError } = await supabase.rpc("ensure_current_user_profile");
     if (ensuredProfile) {
       resolvedRow = ensuredProfile as Profile;
     } else {
@@ -71,7 +86,7 @@ export async function getAuthSession(): Promise<AuthSession | null> {
         (user.user_metadata?.full_name as string | undefined)?.trim() ||
         user.email?.split("@")[0] ||
         null;
-      const { data: upsertedProfile } = await supabase
+      const { data: upsertedProfile, error: upsertError } = await supabase
         .from("profiles")
         .upsert(
           {
@@ -83,7 +98,16 @@ export async function getAuthSession(): Promise<AuthSession | null> {
         )
         .select("*")
         .maybeSingle();
+      if (upsertError) {
+        throw new Error(`Could not create your profile: ${upsertError.message}`);
+      }
       resolvedRow = (upsertedProfile as Profile | null) ?? null;
+    }
+    if (!resolvedRow && ensureError) {
+      throw new Error(`Could not recover your profile: ${ensureError.message}`);
+    }
+    if (!resolvedRow) {
+      throw new Error("Your profile could not be loaded or created.");
     }
   }
 
@@ -103,7 +127,7 @@ export async function getAuthSession(): Promise<AuthSession | null> {
     userId: user.id,
     email: resolvedProfile.email,
     profile: resolvedProfile,
-    platformAdmin: (platformAdmin as PlatformAdmin | null) ?? null,
+    platformAdmin: (platformAdminResult.data as PlatformAdmin | null) ?? null,
   };
 }
 
@@ -137,7 +161,7 @@ export async function getActiveTenantContext(): Promise<ActiveTenantContext | nu
 
   if (memError) {
     console.error("[getActiveTenantContext] memberships query failed:", memError.message);
-    return null;
+    throw new Error(`Could not load workspace memberships: ${memError.message}`);
   }
 
   if (!memberships || memberships.length === 0) {
@@ -155,7 +179,7 @@ export async function getActiveTenantContext(): Promise<ActiveTenantContext | nu
 
   if (tenantsError) {
     console.error("[getActiveTenantContext] tenants query failed:", tenantsError.message);
-    return null;
+    throw new Error(`Could not load workspace details: ${tenantsError.message}`);
   }
 
   const tenantMap = new Map((tenantRows ?? []).map((t) => [t.id, t as Tenant]));

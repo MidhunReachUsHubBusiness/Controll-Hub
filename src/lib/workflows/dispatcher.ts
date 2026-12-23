@@ -11,6 +11,20 @@ export type WorkflowTriggerEvent =
   | "invoice.overdue"
   | "deployment.failed";
 
+async function insertExecution(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  values: {
+    tenant_id: string;
+    workflow_id: string;
+    status: "success" | "skipped" | "failed";
+    trigger_payload: Record<string, unknown>;
+    result_summary: string;
+  }
+): Promise<void> {
+  const { error } = await supabase.from("workflow_executions").insert(values);
+  if (error) throw new Error(`Could not record workflow execution: ${error.message}`);
+}
+
 export async function executeWorkflowRule(params: {
   tenantId: string;
   actorUserId: string;
@@ -38,7 +52,7 @@ export async function executeWorkflowRule(params: {
   );
 
   if (!matched) {
-    await supabase.from("workflow_executions").insert({
+    await insertExecution(supabase, {
       tenant_id: params.tenantId,
       workflow_id: params.workflow.id,
       status: "skipped",
@@ -56,7 +70,7 @@ export async function executeWorkflowRule(params: {
   let summary = `Executed ${params.workflow.action_type}`;
 
   if (params.workflow.action_type === "create_notification") {
-    await supabase.from("notifications").insert({
+    const { error } = await supabase.from("notifications").insert({
       tenant_id: params.tenantId,
       user_id: params.actorUserId,
       title,
@@ -64,6 +78,7 @@ export async function executeWorkflowRule(params: {
       category: "workflow",
       link_href: "/app/workflows",
     });
+    if (error) throw new Error(`Could not create workflow notification: ${error.message}`);
     summary = `Notification created: ${title}`;
   } else if (params.workflow.action_type === "record_audit") {
     await logAuditEvent({
@@ -81,7 +96,7 @@ export async function executeWorkflowRule(params: {
     const projectId =
       typeof params.payload.projectId === "string" ? params.payload.projectId : null;
     if (projectId) {
-      await supabase.from("tasks").insert({
+      const { error } = await supabase.from("tasks").insert({
         tenant_id: params.tenantId,
         project_id: projectId,
         title,
@@ -89,9 +104,10 @@ export async function executeWorkflowRule(params: {
         status: "todo",
         priority: "medium",
       });
+      if (error) throw new Error(`Could not create workflow task: ${error.message}`);
       summary = `Follow-up task created in project ${projectId}`;
     } else {
-      await supabase.from("notifications").insert({
+      const { error } = await supabase.from("notifications").insert({
         tenant_id: params.tenantId,
         user_id: params.actorUserId,
         title,
@@ -99,11 +115,14 @@ export async function executeWorkflowRule(params: {
         category: "workflow",
         link_href: "/app/tasks",
       });
+      if (error) throw new Error(`Could not create workflow fallback notification: ${error.message}`);
       summary = "No projectId in payload; sent notification fallback";
     }
+  } else if (params.workflow.action_type !== "record_audit") {
+    throw new Error(`Unsupported workflow action: ${params.workflow.action_type}`);
   }
 
-  await supabase.from("workflow_executions").insert({
+  await insertExecution(supabase, {
     tenant_id: params.tenantId,
     workflow_id: params.workflow.id,
     status: "success",
@@ -126,7 +145,7 @@ export async function dispatchWorkflowEvent(params: {
 }): Promise<void> {
   try {
     const supabase = await createClient();
-    const { data: workflows } = await supabase
+    const { data: workflows, error } = await supabase
       .from("workflows")
       .select(
         "id, name, trigger_event, condition_field, condition_operator, condition_value, action_type, action_config"
@@ -135,19 +154,38 @@ export async function dispatchWorkflowEvent(params: {
       .eq("trigger_event", params.event)
       .eq("is_active", true);
 
+    if (error) throw new Error(`Could not load workflows: ${error.message}`);
+
     for (const wf of workflows ?? []) {
-      await executeWorkflowRule({
-        tenantId: params.tenantId,
-        actorUserId: params.actorUserId,
-        actorEmail: params.actorEmail,
-        workflow: {
-          ...wf,
-          action_config: (wf.action_config as Record<string, unknown> | null) ?? null,
-        },
-        payload: { event: params.event, ...params.payload },
-      });
+      try {
+        await executeWorkflowRule({
+          tenantId: params.tenantId,
+          actorUserId: params.actorUserId,
+          actorEmail: params.actorEmail,
+          workflow: {
+            ...wf,
+            action_config: (wf.action_config as Record<string, unknown> | null) ?? null,
+          },
+          payload: { event: params.event, ...params.payload },
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Workflow execution failed";
+        console.error(`[workflow:${wf.id}] ${message}`);
+        try {
+          await insertExecution(supabase, {
+            tenant_id: params.tenantId,
+            workflow_id: wf.id,
+            status: "failed",
+            trigger_payload: { event: params.event, ...params.payload },
+            result_summary: message.slice(0, 1000),
+          });
+        } catch (recordError) {
+          console.error(`[workflow:${wf.id}] Could not record failed execution`, recordError);
+        }
+      }
     }
-  } catch {
+  } catch (error) {
     // Workflow dispatch must not break primary business mutations
+    console.error("[workflow:dispatch] Failed to load or dispatch workflows", error);
   }
 }
