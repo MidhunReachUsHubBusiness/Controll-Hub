@@ -34,7 +34,15 @@ export default function ResetPasswordPage() {
 
   async function onSubmit(values: ResetPasswordInput) {
     setServerError(null);
-    const supabase = createClient();
+    let supabase;
+    try {
+      supabase = createClient();
+    } catch (err) {
+      setServerError(
+        err instanceof Error ? err.message : "Supabase environment is not configured."
+      );
+      return;
+    }
 
     const { error } = await supabase.auth.updateUser({
       password: values.password,

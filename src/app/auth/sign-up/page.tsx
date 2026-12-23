@@ -36,7 +36,15 @@ export default function SignUpPage() {
 
   async function onSubmit(values: SignUpInput) {
     setServerError(null);
-    const supabase = createClient();
+    let supabase;
+    try {
+      supabase = createClient();
+    } catch (err) {
+      setServerError(
+        err instanceof Error ? err.message : "Supabase environment is not configured."
+      );
+      return;
+    }
     const origin = window.location.origin;
 
     const { data, error } = await supabase.auth.signUp({
