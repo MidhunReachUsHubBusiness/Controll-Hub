@@ -29,7 +29,7 @@ export default async function UserDetailPage({
         status,
         department_id,
         joined_at,
-        profiles:user_id (full_name, email),
+        profiles:profiles!tenant_memberships_user_id_fkey(full_name, email),
         membership_roles (role_id)
       `
       )

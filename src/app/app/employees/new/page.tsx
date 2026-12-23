@@ -33,7 +33,7 @@ export default async function NewEmployeePage() {
       .order("first_name"),
     supabase
       .from("tenant_memberships")
-      .select("id, profiles:user_id (full_name, email)")
+      .select("id, profiles:profiles!tenant_memberships_user_id_fkey(full_name, email)")
       .eq("tenant_id", tenantId)
       .eq("status", "active"),
   ]);

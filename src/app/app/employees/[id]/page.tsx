@@ -32,7 +32,7 @@ export default async function EmployeeDetailPage({
   const tenantId = ctx.activeTenant.id;
 
   const [
-    { data: emp },
+    { data: emp, error: employeeError },
     { data: directReports },
     { data: documents },
     { data: activities },
@@ -42,7 +42,7 @@ export default async function EmployeeDetailPage({
   ] = await Promise.all([
     supabase
       .from("employees")
-      .select("*, departments:department_id(name)")
+      .select("*, departments:departments!employees_department_same_tenant_fkey(name)")
       .eq("id", id)
       .eq("tenant_id", tenantId)
       .maybeSingle(),
@@ -74,7 +74,7 @@ export default async function EmployeeDetailPage({
       .eq("tenant_id", tenantId),
     supabase
       .from("tenant_memberships")
-      .select("id, profiles:user_id(full_name, email)")
+      .select("id, profiles:profiles!tenant_memberships_user_id_fkey(full_name, email)")
       .eq("tenant_id", tenantId)
       .eq("status", "active"),
     supabase
@@ -84,6 +84,11 @@ export default async function EmployeeDetailPage({
       .eq("is_active", true)
       .order("name"),
   ]);
+
+  if (employeeError) {
+    console.error("[EmployeeDetailPage] employee query failed:", employeeError.message);
+    throw new Error("Could not load this employee record. Please try again.");
+  }
 
   if (!emp) {
     notFound();

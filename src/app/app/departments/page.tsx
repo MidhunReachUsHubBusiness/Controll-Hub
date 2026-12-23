@@ -28,7 +28,7 @@ export default async function DepartmentsPage() {
       .order("name"),
     supabase
       .from("tenant_memberships")
-      .select("id, department_id, status, profiles:user_id (full_name, email)")
+      .select("id, department_id, status, profiles:profiles!tenant_memberships_user_id_fkey(full_name, email)")
       .eq("tenant_id", tenantId),
   ]);
 

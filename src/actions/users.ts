@@ -233,7 +233,7 @@ export async function updateMembershipAction(
     // Load current roles of target member
     const { data: currentRoleRows } = await supabase
       .from("membership_roles")
-      .select("role_id, roles:role_id(key)")
+      .select("role_id, roles:roles!membership_roles_role_same_tenant_fkey(key)")
       .eq("membership_id", targetMembership.id)
       .eq("tenant_id", ctx.activeTenant.id);
 

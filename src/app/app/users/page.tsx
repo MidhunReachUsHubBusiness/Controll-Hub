@@ -36,10 +36,10 @@ export default async function UsersPage() {
           job_title,
           status,
           joined_at,
-          profiles:user_id (full_name, email),
-          departments:department_id (name),
+          profiles:profiles!tenant_memberships_user_id_fkey (full_name, email),
+          departments:departments!tenant_memberships_department_same_tenant_fkey (name),
           membership_roles (
-            roles:role_id (id, key, name)
+            roles:roles!membership_roles_role_same_tenant_fkey (id, key, name)
           )
         `
         )
@@ -54,8 +54,8 @@ export default async function UsersPage() {
           status,
           expires_at,
           created_at,
-          roles:role_id (name),
-          departments:department_id (name)
+          roles:roles!invitations_role_same_tenant_fkey (name),
+          departments:departments!invitations_department_same_tenant_fkey (name)
         `
         )
         .eq("tenant_id", tenantId)
