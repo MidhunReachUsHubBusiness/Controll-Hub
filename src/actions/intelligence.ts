@@ -197,13 +197,19 @@ export async function reviewPlanChangeRequestAction(values: {
   decision: "approved" | "rejected";
 }): Promise<ActionResult> {
   try {
+    const parsed = z.object({
+      requestId: z.string().uuid(),
+      decision: z.enum(["approved", "rejected"]),
+    }).safeParse(values);
+    if (!parsed.success) return { success: false, error: "Invalid plan request review." };
+
     const admin = await requirePlatformAdmin();
     const supabase = await createClient();
 
     const { data: reqRow, error: fetchErr } = await supabase
       .from("subscription_change_requests")
       .select("id, tenant_id, requested_plan_id, billing_cycle, status")
-      .eq("id", values.requestId)
+      .eq("id", parsed.data.requestId)
       .single();
 
     if (fetchErr || !reqRow) return { success: false, error: "Plan change request not found." };
@@ -211,39 +217,18 @@ export async function reviewPlanChangeRequestAction(values: {
       return { success: false, error: "This plan change request has already been reviewed." };
     }
 
-    const { error: updErr } = await supabase
-      .from("subscription_change_requests")
-      .update({
-        status: values.decision,
-        reviewed_by: admin.userId,
-        reviewed_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", reqRow.id)
-      .eq("status", "pending");
-
-    if (updErr) return { success: false, error: updErr.message };
-
-    if (values.decision === "approved") {
-      const { error: subErr } = await supabase.from("tenant_subscriptions").upsert(
-        {
-          tenant_id: reqRow.tenant_id,
-          plan_id: reqRow.requested_plan_id,
-          billing_cycle: reqRow.billing_cycle,
-          status: "active",
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "tenant_id" }
-      );
-      if (subErr) return { success: false, error: subErr.message };
-    }
+    const { error: reviewErr } = await supabase.rpc("review_subscription_change_request", {
+      p_request_id: reqRow.id,
+      p_decision: parsed.data.decision,
+    });
+    if (reviewErr) return { success: false, error: reviewErr.message };
 
     await logAuditEvent({
       tenantId: reqRow.tenant_id,
       actorUserId: admin.userId,
       actorEmail: admin.email,
       scope: "platform",
-      action: `billing.plan_change_${values.decision}`,
+      action: `billing.plan_change_${parsed.data.decision}`,
       targetType: "subscription_change_request",
       targetId: reqRow.id,
       metadata: { planId: reqRow.requested_plan_id, billingCycle: reqRow.billing_cycle },

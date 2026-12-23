@@ -131,42 +131,41 @@ export async function getActiveTenantContext(): Promise<ActiveTenantContext | nu
 
   const { data: memberships, error: memError } = await supabase
     .from("tenant_memberships")
-    .select(
-      `
-      id,
-      tenant_id,
-      department_id,
-      job_title,
-      status,
-      tenants:tenant_id (
-        id,
-        name,
-        slug,
-        legal_name,
-        industry,
-        business_email,
-        country,
-        timezone,
-        website,
-        company_size,
-        status,
-        created_by,
-        created_at,
-        updated_at
-      )
-    `
-    )
+    .select("id, tenant_id, department_id, job_title, status")
     .eq("user_id", session.userId)
     .eq("status", "active");
 
-  if (memError || !memberships || memberships.length === 0) {
+  if (memError) {
+    console.error("[getActiveTenantContext] memberships query failed:", memError.message);
     return null;
   }
 
-  const activeRows = memberships.filter((m) => {
-    const t = m.tenants as unknown as Tenant | null;
-    return t && t.status === "active";
-  });
+  if (!memberships || memberships.length === 0) {
+    return null;
+  }
+
+  const tenantIds = Array.from(new Set(memberships.map((m) => m.tenant_id)));
+  const { data: tenantRows, error: tenantsError } = await supabase
+    .from("tenants")
+    .select(
+      "id, name, slug, legal_name, industry, business_email, country, timezone, website, company_size, status, created_by, created_at, updated_at"
+    )
+    .in("id", tenantIds)
+    .eq("status", "active");
+
+  if (tenantsError) {
+    console.error("[getActiveTenantContext] tenants query failed:", tenantsError.message);
+    return null;
+  }
+
+  const tenantMap = new Map((tenantRows ?? []).map((t) => [t.id, t as Tenant]));
+
+  const activeRows = memberships
+    .map((m) => ({
+      ...m,
+      tenant: tenantMap.get(m.tenant_id) ?? null,
+    }))
+    .filter((m): m is typeof m & { tenant: Tenant } => m.tenant !== null);
 
   if (activeRows.length === 0) {
     return null;
@@ -179,7 +178,7 @@ export async function getActiveTenantContext(): Promise<ActiveTenantContext | nu
   const selectedRow =
     activeRows.find((m) => m.tenant_id === requestedTenantId) ?? activeRows[0];
 
-  const activeTenant = selectedRow.tenants as unknown as Tenant;
+  const activeTenant = selectedRow.tenant;
 
   const { data: roleRows } = await supabase
     .from("membership_roles")
@@ -232,7 +231,7 @@ export async function getActiveTenantContext(): Promise<ActiveTenantContext | nu
 
   const roleKeys = roles.map((r) => r.key);
   const availableTenants: TenantMembershipSummary[] = activeRows.map((m) => {
-    const t = m.tenants as unknown as Tenant;
+    const t = m.tenant;
     return {
       membershipId: m.id,
       tenantId: t.id,

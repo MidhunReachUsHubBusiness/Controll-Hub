@@ -1,13 +1,38 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { Layers } from "lucide-react";
-import { requireAuthSession } from "@/lib/auth/context";
+import { getActiveTenantContext, requireAuthSession } from "@/lib/auth/context";
 import { CompanyOnboardingForm } from "@/components/onboarding/company-onboarding-form";
 import { Skeleton } from "@/components/ui/skeleton";
 
 async function OnboardingContent() {
   const session = await requireAuthSession();
-  return <CompanyOnboardingForm defaultEmail={session.email} />;
+  const existingTenantContext = await getActiveTenantContext();
+
+  return (
+    <div className="w-full max-w-2xl space-y-4">
+      {existingTenantContext ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
+          <div>
+            <p className="font-medium text-foreground">
+              Active workspace: {existingTenantContext.activeTenant.name}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              You already belong to this workspace. Open your dashboard or create an additional company below.
+            </p>
+          </div>
+          <Link
+            href="/app/dashboard"
+            prefetch={false}
+            className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+          >
+            Open Dashboard
+          </Link>
+        </div>
+      ) : null}
+      <CompanyOnboardingForm defaultEmail={session.email} />
+    </div>
+  );
 }
 
 export default function CompanyOnboardingPage() {

@@ -77,9 +77,10 @@ function SignInForm() {
       }
 
       toast.success("Signed in successfully");
+      const targetUrl = new URL(redirectTo, window.location.origin);
       const safeTarget =
-        redirectTo.startsWith("/") && !redirectTo.startsWith("//")
-          ? redirectTo
+        targetUrl.origin === window.location.origin
+          ? `${targetUrl.pathname}${targetUrl.search}${targetUrl.hash}`
           : "/app/dashboard";
       // Force a fresh request so the newly written Supabase session cookie is read by Proxy.
       window.location.assign(safeTarget);
