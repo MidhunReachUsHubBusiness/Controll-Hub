@@ -68,7 +68,7 @@ export default async function EmployeesPage({
       status,
       joining_date,
       membership_id,
-      departments:department_id (name)
+      departments:departments!employees_department_same_tenant_fkey (name)
     `,
       { count: "exact" }
     )
@@ -85,7 +85,7 @@ export default async function EmployeesPage({
     );
   }
 
-  const [{ data: empRows, count }, { data: deptRows }, { data: titleRows }] = await Promise.all([
+  const [employeesResult, departmentsResult, titlesResult] = await Promise.all([
     query.order(sortCol, { ascending: true }).range(from, to),
     supabase
       .from("departments")
@@ -99,6 +99,20 @@ export default async function EmployeesPage({
       .eq("tenant_id", tenantId)
       .not("job_title", "is", null),
   ]);
+
+  if (employeesResult.error) {
+    console.error("[EmployeesPage] employee query failed:", employeesResult.error.message);
+    throw new Error("Could not load the employee directory. Please try again.");
+  }
+  if (departmentsResult.error || titlesResult.error) {
+    const error = departmentsResult.error ?? titlesResult.error;
+    console.error("[EmployeesPage] employee filters query failed:", error?.message);
+    throw new Error("Could not load employee directory filters. Please try again.");
+  }
+
+  const { data: empRows, count } = employeesResult;
+  const { data: deptRows } = departmentsResult;
+  const { data: titleRows } = titlesResult;
 
   const employees: EmployeeListItem[] = (empRows ?? []).map((e) => ({
     id: e.id,

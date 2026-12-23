@@ -66,6 +66,7 @@ export default async function NewEmployeePage() {
         PERMISSIONS.EMPLOYEES_MANAGE,
       ])}
       canManageDepartment={true}
+      canCreateDepartment={hasPermission(ctx.permissions, PERMISSIONS.DEPARTMENTS_MANAGE)}
       canManageReporting={true}
     />
   );

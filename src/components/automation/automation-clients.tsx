@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 
 interface ProviderRow {
@@ -363,9 +364,9 @@ export function WorkflowsClient({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Trigger Event</Label>
-                <select
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                <Label htmlFor="workflow-trigger-event">Trigger Event</Label>
+                <Select
+                  id="workflow-trigger-event"
                   value={triggerEvent}
                   onChange={(e) => setTriggerEvent(e.target.value as typeof triggerEvent)}
                 >
@@ -376,7 +377,7 @@ export function WorkflowsClient({
                   <option value="leave.requested">Leave Requested</option>
                   <option value="invoice.overdue">Invoice Overdue</option>
                   <option value="deployment.failed">Deployment Failed</option>
-                </select>
+                </Select>
               </div>
               <div className="space-y-1.5">
                 <Label>Condition Field (optional)</Label>
@@ -395,16 +396,16 @@ export function WorkflowsClient({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Action</Label>
-                <select
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                <Label htmlFor="workflow-action-type">Action</Label>
+                <Select
+                  id="workflow-action-type"
                   value={actionType}
                   onChange={(e) => setActionType(e.target.value as typeof actionType)}
                 >
                   <option value="create_notification">Create Notification</option>
                   <option value="record_audit">Record Audit Event</option>
                   <option value="create_task">Create Follow-up Task</option>
-                </select>
+                </Select>
               </div>
               <div className="sm:col-span-2 lg:col-span-5">
                 <Button type="submit" disabled={busy}>
@@ -614,15 +615,16 @@ export function NotificationsClient({
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                   />
-                  <select
-                    className="flex h-9 rounded-md border border-input bg-background px-3 text-sm"
+                  <Select
+                    aria-label="Announcement priority"
+                    className="sm:col-span-1"
                     value={priority}
                     onChange={(e) => setPriority(e.target.value as typeof priority)}
                   >
                     <option value="normal">Normal</option>
                     <option value="important">Important</option>
                     <option value="urgent">Urgent</option>
-                  </select>
+                  </Select>
                 </div>
                 <Textarea
                   required

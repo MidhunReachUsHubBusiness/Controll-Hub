@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 
 interface MessageRow {
   id: string;
@@ -478,8 +479,9 @@ export function PlatformSubscriptionsClient({
               </div>
               <div className="flex items-center gap-2">
                 {plans[0] ? (
-                  <select
-                    className="flex h-8 rounded-md border border-input bg-background px-2 text-xs"
+                  <Select
+                    aria-label={`Plan for ${row.tenantName}`}
+                    className="h-8 w-auto min-w-28 text-xs"
                     defaultValue={row.planId ?? plans[0].id}
                     disabled={busyId === row.tenantId}
                     onChange={(e) => handleAssign(row.tenantId, e.target.value, "active")}
@@ -489,7 +491,7 @@ export function PlatformSubscriptionsClient({
                         {p.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 ) : null}
                 <Badge variant={row.status === "active" ? "default" : "secondary"}>
                   {row.status}

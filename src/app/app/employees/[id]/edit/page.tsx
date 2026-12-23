@@ -70,6 +70,7 @@ export default async function EditEmployeePage({
         PERMISSIONS.EMPLOYEES_MANAGE_DEPARTMENT,
         PERMISSIONS.EMPLOYEES_MANAGE,
       ])}
+      canCreateDepartment={hasPermission(ctx.permissions, PERMISSIONS.DEPARTMENTS_MANAGE)}
       canManageReporting={hasPermission(ctx.permissions, [
         PERMISSIONS.EMPLOYEES_MANAGE_REPORTING,
         PERMISSIONS.EMPLOYEES_MANAGE,

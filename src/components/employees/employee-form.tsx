@@ -33,6 +33,7 @@ interface EmployeeFormProps {
   unlinkedMemberships: { id: string; label: string }[];
   canViewSensitive: boolean;
   canManageDepartment: boolean;
+  canCreateDepartment: boolean;
   canManageReporting: boolean;
 }
 
@@ -45,6 +46,7 @@ export function EmployeeForm({
   unlinkedMemberships,
   canViewSensitive,
   canManageDepartment,
+  canCreateDepartment,
   canManageReporting,
 }: EmployeeFormProps) {
   const router = useRouter();
@@ -166,15 +168,36 @@ export function EmployeeForm({
 
             <div className="space-y-1.5">
               <Label htmlFor="departmentId">Department *</Label>
-              <Select id="departmentId" disabled={!canManageDepartment} {...register("departmentId")}>
-                {departments.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
+              <Select
+                id="departmentId"
+                aria-invalid={Boolean(errors.departmentId)}
+                aria-describedby={errors.departmentId ? "departmentId-error" : undefined}
+                disabled={!canManageDepartment || departments.length === 0}
+                {...register("departmentId")}
+              >
+                {departments.length === 0 ? (
+                  <option value="">No departments available</option>
+                ) : (
+                  departments.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))
+                )}
               </Select>
+              {departments.length === 0 ? (
+                canCreateDepartment ? (
+                  <p className="text-xs text-muted-foreground">
+                    No departments yet. <Link className="font-medium text-primary underline underline-offset-4" href="/app/departments">Create a department</Link> first.
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    No departments are available. Ask a workspace administrator to create one.
+                  </p>
+                )
+              ) : null}
               {errors.departmentId ? (
-                <p className="text-xs text-destructive">{errors.departmentId.message}</p>
+                <p id="departmentId-error" className="text-xs text-destructive">{errors.departmentId.message}</p>
               ) : null}
             </div>
 
