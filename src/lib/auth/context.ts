@@ -180,54 +180,74 @@ export async function getActiveTenantContext(): Promise<ActiveTenantContext | nu
 
   const activeTenant = selectedRow.tenant;
 
-  const { data: roleRows } = await supabase
+  const { data: membershipRoleRows, error: membershipRolesError } = await supabase
     .from("membership_roles")
-    .select(
-      `
-      roles:role_id (
-        id,
-        key,
-        name,
-        is_system,
-        is_active,
-        role_permissions (
-          permissions:permission_id (
-            key
-          )
-        )
-      )
-    `
-    )
+    .select("role_id")
     .eq("membership_id", selectedRow.id)
     .eq("tenant_id", activeTenant.id);
 
-  const roles: Pick<Role, "id" | "key" | "name" | "is_system">[] = [];
-  const permissionSet = new Set<string>();
-
-  for (const row of roleRows ?? []) {
-    const role = row.roles as unknown as {
-      id: string;
-      key: string;
-      name: string;
-      is_system: boolean;
-      is_active: boolean;
-      role_permissions?: { permissions?: { key: string } | null }[];
-    } | null;
-
-    if (role && role.is_active) {
-      roles.push({
-        id: role.id,
-        key: role.key,
-        name: role.name,
-        is_system: role.is_system,
-      });
-      for (const rp of role.role_permissions ?? []) {
-        if (rp.permissions?.key) {
-          permissionSet.add(rp.permissions.key);
-        }
-      }
-    }
+  if (membershipRolesError) {
+    console.error("[getActiveTenantContext] role assignment query failed:", membershipRolesError.message);
+    throw new Error("Workspace role assignments could not be loaded.");
   }
+
+  const roleIds = [...new Set((membershipRoleRows ?? []).map((row) => row.role_id))];
+  const [{ data: roleRows, error: rolesError }, { data: rolePermissionRows, error: rolePermissionsError }] =
+    roleIds.length > 0
+      ? await Promise.all([
+          supabase
+            .from("roles")
+            .select("id, key, name, is_system, is_active")
+            .eq("tenant_id", activeTenant.id)
+            .in("id", roleIds),
+          supabase
+            .from("role_permissions")
+            .select("role_id, permission_id")
+            .eq("tenant_id", activeTenant.id)
+            .in("role_id", roleIds),
+        ])
+      : [
+          { data: [], error: null },
+          { data: [], error: null },
+        ];
+
+  if (rolesError || rolePermissionsError) {
+    const error = rolesError ?? rolePermissionsError;
+    console.error("[getActiveTenantContext] role permission query failed:", error?.message);
+    throw new Error("Workspace roles and permissions could not be loaded.");
+  }
+
+  const activeRoleRows = (roleRows ?? []).filter((role) => role.is_active);
+  const roles: Pick<Role, "id" | "key" | "name" | "is_system">[] = activeRoleRows.map((role) => ({
+    id: role.id,
+    key: role.key,
+    name: role.name,
+    is_system: role.is_system,
+  }));
+  const activeRoleIds = new Set(activeRoleRows.map((role) => role.id));
+  const permissionIds = [
+    ...new Set(
+      (rolePermissionRows ?? [])
+        .filter((row) => activeRoleIds.has(row.role_id))
+        .map((row) => row.permission_id)
+    ),
+  ];
+
+  const { data: permissionRows, error: permissionsError } =
+    permissionIds.length > 0
+      ? await supabase
+          .from("permissions")
+          .select("id, key")
+          .eq("scope", "tenant")
+          .in("id", permissionIds)
+      : { data: [], error: null };
+
+  if (permissionsError) {
+    console.error("[getActiveTenantContext] permission catalog query failed:", permissionsError.message);
+    throw new Error("Workspace permissions could not be loaded.");
+  }
+
+  const permissionSet = new Set((permissionRows ?? []).map((permission) => permission.key));
 
   const roleKeys = roles.map((r) => r.key);
   const availableTenants: TenantMembershipSummary[] = activeRows.map((m) => {

@@ -6,6 +6,7 @@ import { requireTenantPermission } from "@/lib/auth/context";
 import { PERMISSIONS } from "@/lib/auth/constants";
 import { hasPermission } from "@/lib/auth/rbac";
 import { logAuditEvent } from "@/lib/audit/logger";
+import { dispatchWorkflowEvent } from "@/lib/workflows/dispatcher";
 import { calculateLeadScore } from "@/lib/crm/metrics";
 import {
   contactSchema,
@@ -282,6 +283,18 @@ export async function convertLeadAction(
       targetType: "crm_lead",
       targetId: leadId,
       metadata: { customerId, createOpportunity },
+    });
+
+    await dispatchWorkflowEvent({
+      tenantId: ctx.activeTenant.id,
+      actorUserId: ctx.userId,
+      actorEmail: ctx.email,
+      event: "lead.converted",
+      payload: {
+        leadId,
+        customerId: customerId as string,
+        createOpportunity,
+      },
     });
 
     revalidatePath("/app/crm");

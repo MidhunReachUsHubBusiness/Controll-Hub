@@ -44,16 +44,22 @@ export default function ForgotPasswordPage() {
     }
     const origin = window.location.origin;
 
-    const { error } = await supabase.auth.resetPasswordForEmail(values.email, {
-      redirectTo: `${origin}/auth/callback?next=/auth/reset-password`,
-    });
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(values.email, {
+        redirectTo: `${origin}/auth/callback?next=/auth/reset-password`,
+      });
 
-    if (error) {
-      setServerError(error.message);
-      return;
+      if (error) {
+        setServerError(error.message);
+        return;
+      }
+
+      setSent(true);
+    } catch (err) {
+      setServerError(
+        err instanceof Error ? err.message : "Unable to send password reset email. Please try again."
+      );
     }
-
-    setSent(true);
   }
 
   if (sent) {

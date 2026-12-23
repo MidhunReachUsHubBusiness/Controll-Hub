@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { sanitizeAuthRedirectPath } from "@/lib/auth/redirect";
 import { signInSchema, type SignInInput } from "@/lib/validations/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -77,11 +78,7 @@ function SignInForm() {
       }
 
       toast.success("Signed in successfully");
-      const targetUrl = new URL(redirectTo, window.location.origin);
-      const safeTarget =
-        targetUrl.origin === window.location.origin
-          ? `${targetUrl.pathname}${targetUrl.search}${targetUrl.hash}`
-          : "/app/dashboard";
+      const safeTarget = sanitizeAuthRedirectPath(redirectTo, "/app/dashboard");
       // Force a fresh request so the newly written Supabase session cookie is read by Proxy.
       window.location.assign(safeTarget);
     } catch (err) {

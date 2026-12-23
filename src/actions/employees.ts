@@ -6,6 +6,7 @@ import { requireTenantPermission } from "@/lib/auth/context";
 import { PERMISSIONS } from "@/lib/auth/constants";
 import { hasPermission } from "@/lib/auth/rbac";
 import { logAuditEvent } from "@/lib/audit/logger";
+import { dispatchWorkflowEvent } from "@/lib/workflows/dispatcher";
 import { wouldCreateReportingCycle } from "@/lib/employees/hierarchy";
 import { inviteUserAction } from "@/actions/users";
 import {
@@ -133,6 +134,18 @@ export async function createEmployeeAction(
         employeeNumber: parsed.data.employeeNumber,
         workEmail: normalizedEmail,
         linkedAccount: Boolean(membershipId),
+      },
+    });
+
+    await dispatchWorkflowEvent({
+      tenantId,
+      actorUserId: ctx.userId,
+      actorEmail: ctx.email,
+      event: "employee.created",
+      payload: {
+        employeeId: data.id,
+        employeeNumber: parsed.data.employeeNumber,
+        workEmail: normalizedEmail,
       },
     });
 
