@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Building2, Loader2, Plus } from "lucide-react";
@@ -45,6 +46,7 @@ export function CustomersClient({
     setSaving(true);
     const res = await createCustomerAction({
       ...form,
+      customerType: "company",
       status: "active",
     });
     setSaving(false);
@@ -142,8 +144,12 @@ export function CustomersClient({
                 </thead>
                 <tbody className="divide-y divide-border">
                   {filtered.map((c) => (
-                    <tr key={c.id}>
-                      <td className="py-3 pr-4 font-medium">{c.name}</td>
+                    <tr key={c.id} className="hover:bg-muted/40">
+                      <td className="py-3 pr-4 font-medium">
+                        <Link href={`/app/crm/customers/${c.id}`} className="hover:text-primary hover:underline">
+                          {c.name}
+                        </Link>
+                      </td>
                       <td className="py-3 pr-4 text-muted-foreground">{c.industry || "—"}</td>
                       <td className="py-3 pr-4 text-xs text-muted-foreground">{c.email || c.phone || "—"}</td>
                       <td className="py-3">

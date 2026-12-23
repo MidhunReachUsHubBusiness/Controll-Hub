@@ -62,6 +62,7 @@ export function OpportunitiesClient({
       customerId: form.customerId,
       stageId: form.stageId,
       amount: Number(form.amount) || 0,
+      currency: "USD",
       probability: Number(form.probability) || 25,
     });
     setSaving(false);
@@ -154,7 +155,16 @@ export function OpportunitiesClient({
             const items = opportunities.filter((o) => o.stageId === stage.id);
             const total = items.reduce((s, i) => s + i.amount, 0);
             return (
-              <Card key={stage.id} className="flex flex-col">
+              <Card
+                key={stage.id}
+                className="flex flex-col"
+                onDragOver={(e) => canManage && e.preventDefault()}
+                onDrop={(e) => {
+                  if (!canManage) return;
+                  const oppId = e.dataTransfer.getData("text/plain");
+                  if (oppId) handleStageChange(oppId, stage.id);
+                }}
+              >
                 <CardHeader className="p-4 pb-2">
                   <div className="flex items-center justify-between gap-1">
                     <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -166,7 +176,12 @@ export function OpportunitiesClient({
                 </CardHeader>
                 <CardContent className="p-3 pt-1 space-y-2.5">
                   {items.map((opp) => (
-                    <div key={opp.id} className="rounded-lg border border-border bg-background p-3 space-y-2">
+                    <div
+                      key={opp.id}
+                      draggable={canManage}
+                      onDragStart={(e) => e.dataTransfer.setData("text/plain", opp.id)}
+                      className="rounded-lg border border-border bg-background p-3 space-y-2 cursor-grab active:cursor-grabbing"
+                    >
                       <div className="font-medium text-xs text-foreground">{opp.title}</div>
                       <div className="text-[11px] text-muted-foreground">{opp.customerName}</div>
                       <div className="flex items-center justify-between text-xs font-semibold">

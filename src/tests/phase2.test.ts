@@ -66,6 +66,7 @@ describe("Phase 2 Business Logic & Validations", () => {
         contactName: "Sam Lee",
         email: "sam@beta.io",
         source: "referral",
+        priority: "high",
         estimatedValue: 25000,
       }).success
     ).toBe(true);

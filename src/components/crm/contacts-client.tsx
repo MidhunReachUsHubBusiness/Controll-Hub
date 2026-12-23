@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Contact, Loader2, Plus } from "lucide-react";
@@ -149,9 +150,11 @@ export function ContactsClient({
                 </thead>
                 <tbody className="divide-y divide-border">
                   {contacts.map((c) => (
-                    <tr key={c.id}>
+                    <tr key={c.id} className="hover:bg-muted/40">
                       <td className="py-3 pr-4 font-medium">
-                        {c.firstName} {c.lastName}{" "}
+                        <Link href={`/app/crm/contacts/${c.id}`} className="hover:text-primary hover:underline">
+                          {c.firstName} {c.lastName}
+                        </Link>{" "}
                         {c.isPrimary ? <Badge variant="secondary" className="ml-1 text-[10px]">Primary</Badge> : null}
                       </td>
                       <td className="py-3 pr-4 text-muted-foreground">{c.customerName}</td>

@@ -32,6 +32,7 @@ export interface CrmPipelineStage {
   key: string;
   name: string;
   position: number;
+  default_probability: number;
   is_won: boolean;
   is_lost: boolean;
   is_active: boolean;
@@ -42,13 +43,16 @@ export interface CrmCustomer {
   tenant_id: string;
   name: string;
   legal_name: string | null;
+  customer_type: "company" | "individual";
   industry: string | null;
   website: string | null;
   email: string | null;
   phone: string | null;
+  address: string | null;
   country: string | null;
   status: "active" | "inactive" | "churned";
   owner_membership_id: string | null;
+  assigned_employee_id: string | null;
   notes: string | null;
   created_at: string;
   updated_at: string;
@@ -61,11 +65,19 @@ export interface CrmLead {
   contact_name: string;
   email: string;
   phone: string | null;
+  website: string | null;
+  industry: string | null;
   source: "website" | "referral" | "outbound" | "partner" | "event" | "other";
   status: "new" | "contacted" | "qualified" | "converted" | "lost";
+  priority: "low" | "medium" | "high" | "urgent";
+  lead_score: number;
   assigned_membership_id: string | null;
+  assigned_employee_id: string | null;
   converted_customer_id: string | null;
   converted_at: string | null;
+  converted_by: string | null;
+  is_archived: boolean;
+  duplicate_override_reason: string | null;
   estimated_value: number;
   notes: string | null;
   created_at: string;
@@ -92,16 +104,39 @@ export interface CrmOpportunity {
   tenant_id: string;
   title: string;
   customer_id: string;
+  contact_id: string | null;
   lead_id: string | null;
   stage_id: string;
   owner_membership_id: string | null;
+  assigned_employee_id: string | null;
   amount: number;
   currency: string;
   probability: number;
+  weighted_revenue: number;
   expected_close_date: string | null;
+  competitor_info: string | null;
+  description: string | null;
+  status: "open" | "won" | "lost";
+  loss_reason: string | null;
+  closed_at: string | null;
   notes: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface CrmFollowup {
+  id: string;
+  tenant_id: string;
+  entity_type: "lead" | "customer" | "contact" | "opportunity";
+  entity_id: string;
+  title: string;
+  due_at: string;
+  reminder_at: string | null;
+  assigned_employee_id: string | null;
+  status: "pending" | "completed" | "cancelled";
+  outcome: string | null;
+  completed_at: string | null;
+  created_at: string;
 }
 
 export interface Project {
